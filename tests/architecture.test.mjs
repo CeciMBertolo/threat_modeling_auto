@@ -1,0 +1,6 @@
+import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import path from "node:path";
+const root = process.cwd(); const pkg = JSON.parse(fs.readFileSync(path.join(root,"package.json"),"utf8"));
+test("pinned dependency baseline",()=>{ const expected={next:"16.3.5",react:"19.3.0","react-dom":"19.3.0",langchain:"1.5.11","@langchain/core":"1.2.12","@libsql/client":"0.18.0",zod:"4.6.5"}; for(const [name,version] of Object.entries(expected)) assert.equal(pkg.dependencies[name],version); assert.equal(pkg.devDependencies.typescript,"6.0.2"); assert.equal(pkg.engines.node,">=24.21.0 <25"); });
+test("server secrets are never public",()=>{ const src=fs.readFileSync(path.join(root,"src/lib/turso/client.ts"),"utf8")+fs.readFileSync(path.join(root,"src/lib/ai/model.ts"),"utf8"); assert.doesNotMatch(src,/NEXT_PUBLIC_/); });
+test("required architecture exists",()=>{ for(const file of ["src/lib/ai/red-team.ts","src/lib/ai/blue-team.ts","src/services/threat-model-orchestrator.ts","src/lib/turso/migrations/001_initial.sql","src/app/api/threat-models/route.ts"]) assert.ok(fs.existsSync(path.join(root,file)),file); });
+test("no prerelease dependency tags",()=>{ for(const version of Object.values({...pkg.dependencies,...pkg.devDependencies})) assert.doesNotMatch(String(version),/(canary|beta|rc|next|latest)/i); });

@@ -1,0 +1,4 @@
+packages:
+  - .
+overrides:
+  '@langchain/core': 1.2.12

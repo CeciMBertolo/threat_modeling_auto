@@ -1,0 +1,35 @@
+import { z } from "zod";
+
+export const SystemInputSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().min(20).max(3000),
+  surface: z.enum(["web", "api", "mobile", "llm", "internal"]),
+  dataClassification: z.enum(["public", "internal", "confidential", "restricted"]),
+  internetExposed: z.boolean(),
+  authentication: z.string().trim().min(2).max(200),
+  components: z.string().trim().min(5).max(1200),
+});
+
+export const SeveritySchema = z.enum(["critical", "high", "medium", "low"]);
+export const StrideSchema = z.enum(["Spoofing", "Tampering", "Repudiation", "Information Disclosure", "Denial of Service", "Elevation of Privilege"]);
+
+export const RedFindingSchema = z.object({
+  id: z.string(), title: z.string(), category: StrideSchema, severity: SeveritySchema,
+  likelihood: z.number().int().min(1).max(5), impact: z.number().int().min(1).max(5),
+  description: z.string(), attackPath: z.array(z.string()).min(2), evidence: z.array(z.string()).min(1),
+});
+export const RedTeamResultSchema = z.object({ findings: z.array(RedFindingSchema).min(1).max(12) });
+export const BlueFindingSchema = RedFindingSchema.extend({
+  mitigations: z.array(z.string()).min(1), controls: z.array(z.string()).min(1), residualRisk: SeveritySchema,
+});
+export const BlueTeamResultSchema = z.object({ findings: z.array(BlueFindingSchema).min(1).max(12), reviewNotes: z.array(z.string()) });
+export const ThreatModelReportSchema = z.object({
+  id: z.string(), createdAt: z.string(), system: SystemInputSchema,
+  posture: z.enum(["critical", "elevated", "moderate", "controlled"]),
+  score: z.number().int().min(0).max(100), summary: z.string(), findings: z.array(BlueFindingSchema), reviewNotes: z.array(z.string()),
+});
+
+export type SystemInput = z.infer<typeof SystemInputSchema>;
+export type RedTeamResult = z.infer<typeof RedTeamResultSchema>;
+export type BlueTeamResult = z.infer<typeof BlueTeamResultSchema>;
+export type ThreatModelReport = z.infer<typeof ThreatModelReportSchema>;

@@ -1,0 +1,4 @@
+[
+  {"id":"LLM01","category":"Prompt Injection","title":"Inyección de instrucciones","signals":["llm","prompt","agente","rag"],"guidance":"Separar instrucciones, validar herramientas y tratar contexto como datos no confiables."},
+  {"id":"LLM06","category":"Sensitive Information Disclosure","title":"Divulgación de datos","signals":["llm","confidencial","pii","secretos"],"guidance":"Minimizar contexto, redactar datos y filtrar salidas."}
+]

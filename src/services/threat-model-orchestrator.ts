@@ -1,0 +1,17 @@
+import { ThreatModelReportSchema, type SystemInput, type ThreatModelReport } from "@/domain/threat-model/schemas";
+import type { RedTeamAgent } from "@/lib/ai/red-team"; import type { BlueTeamAgent } from "@/lib/ai/blue-team";
+import { retrieveKnowledge } from "@/lib/knowledge/retriever"; import type { ThreatModelRepository } from "@/lib/turso/repository";
+import { dedupeAndScore } from "@/lib/validation/threat-model";
+export class ThreatModelOrchestrator {
+  constructor(private readonly red: RedTeamAgent, private readonly blue: BlueTeamAgent, private readonly repository: ThreatModelRepository) {}
+  async execute(system: SystemInput): Promise<ThreatModelReport> {
+    const id = crypto.randomUUID(); await this.repository.create(id, system); await this.repository.markAnalyzing(id);
+    try {
+      const redTeam = await this.red.analyze({ system, knowledge: retrieveKnowledge(system) });
+      const blueTeam = await this.blue.review({ system, redTeam }); const validated = dedupeAndScore(blueTeam);
+      const report = ThreatModelReportSchema.parse({ id, createdAt: new Date().toISOString(), system, ...validated,
+        summary: `Se identificaron ${validated.findings.length} rutas de amenaza. Priorice los controles sobre identidad, límites de confianza y datos ${system.dataClassification}.`, reviewNotes: blueTeam.reviewNotes });
+      await this.repository.saveAnalysis(report); await this.repository.markCompleted(id); return report;
+    } catch (error) { await this.repository.markFailed(id); throw error; }
+  }
+}

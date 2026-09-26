@@ -1,0 +1,3 @@
+[
+  {"id":"M1","category":"Improper Credential Usage","title":"Credenciales móviles","signals":["mobile","móvil","token","biometría"],"guidance":"Usar almacenamiento seguro y credenciales de corta vida."}
+]

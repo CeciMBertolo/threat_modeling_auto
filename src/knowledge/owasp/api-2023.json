@@ -1,0 +1,5 @@
+[
+  {"id":"API1","category":"Broken Object Level Authorization","title":"Autorización por objeto","signals":["api","tenant","id","usuario"],"guidance":"Aplicar autorización por recurso y pruebas de acceso cruzado."},
+  {"id":"API2","category":"Broken Authentication","title":"Sesiones e identidad","signals":["oauth","jwt","sesión","login"],"guidance":"Rotar tokens, validar audiencia y limitar intentos."},
+  {"id":"API4","category":"Unrestricted Resource Consumption","title":"Consumo de recursos","signals":["api","upload","llm","público"],"guidance":"Aplicar cuotas, límites de tamaño, tiempo y concurrencia."}
+]
