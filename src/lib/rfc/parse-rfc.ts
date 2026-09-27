@@ -1,4 +1,3 @@
-import { PDFParse } from "pdf-parse";
 import type { SystemInput } from "@/domain/threat-model/schemas";
 
 const MAX_RFC_SIZE = 5 * 1024 * 1024;
@@ -19,6 +18,12 @@ export async function parseRfcFile(file: File): Promise<SystemInput["rfc"]> {
   if (isPdf) {
     const data = new Uint8Array(await file.arrayBuffer());
     if (new TextDecoder().decode(data.slice(0, 5)) !== "%PDF-") throw new RfcValidationError("El archivo no contiene un PDF válido.");
+    // pdf.js expects these browser geometry globals even when it only extracts text.
+    // Loading pdf-parse's Node worker first installs the @napi-rs/canvas shims that
+    // are absent in Vercel's Node runtime. Keep the main parser import dynamic so
+    // Turbopack cannot evaluate it before the shims exist.
+    await import("pdf-parse/worker");
+    const { PDFParse } = await import("pdf-parse");
     const parser = new PDFParse({ data });
     try {
       content = (await parser.getText()).text;
