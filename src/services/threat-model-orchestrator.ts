@@ -11,7 +11,9 @@ export class ThreatModelOrchestrator {
       const redTeam = await this.red.analyze({ system, knowledge: retrieveKnowledge(system) });
       const blueTeam = await this.blue.review({ system, redTeam }); const validated = dedupeAndScore(blueTeam);
       const report = ThreatModelReportSchema.parse({ id, createdAt: new Date().toISOString(), system, ...validated,
-        summary: `Se identificaron ${validated.findings.length} rutas de amenaza. Priorice los controles sobre identidad, límites de confianza y datos ${system.dataClassification}.`, reviewNotes: blueTeam.reviewNotes });
+        summary: validated.findings.length === 0
+          ? "No se validaron amenazas con evidencia suficiente en el RFC. El resultado no implica ausencia de riesgo: registre los vacíos de información y repita el análisis cuando exista mayor detalle técnico."
+          : `Se identificaron ${validated.findings.length} rutas de amenaza. Priorice los controles sobre identidad, límites de confianza y datos ${system.dataClassification}.`, reviewNotes: blueTeam.reviewNotes });
       await this.repository.saveAnalysis(report, estimateAnalysisEconomics(system, report.findings)); await this.repository.markCompleted(id); return report;
     } catch (error) { await this.repository.markFailed(id); throw error; }
   }

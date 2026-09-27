@@ -29,7 +29,7 @@ export const RedTeamResultSchema = z.object({ findings: z.array(RedFindingSchema
 export const BlueFindingSchema = RedFindingSchema.extend({
   mitigations: z.array(z.string()).min(1), controls: z.array(z.string()).min(1), residualRisk: SeveritySchema,
 });
-export const BlueTeamResultSchema = z.object({ findings: z.array(BlueFindingSchema).min(1).max(5), reviewNotes: z.array(z.string()) });
+export const BlueTeamResultSchema = z.object({ findings: z.array(BlueFindingSchema).max(5), reviewNotes: z.array(z.string()) });
 export const ThreatModelReportSchema = z.object({
   id: z.string(), createdAt: z.string(), system: SystemInputSchema,
   posture: z.enum(["critical", "elevated", "moderate", "controlled"]),
