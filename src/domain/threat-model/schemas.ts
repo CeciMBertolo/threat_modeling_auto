@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+export const RfcDocumentSchema = z.object({
+  name: z.string().trim().min(1).max(180),
+  format: z.enum(["pdf", "markdown"]),
+  content: z.string().trim().min(40).max(50_000),
+});
+
 export const SystemInputSchema = z.object({
   name: z.string().trim().min(2).max(80),
   description: z.string().trim().min(20).max(3000),
@@ -8,6 +14,7 @@ export const SystemInputSchema = z.object({
   internetExposed: z.boolean(),
   authentication: z.string().trim().min(2).max(200),
   components: z.string().trim().min(5).max(1200),
+  rfc: RfcDocumentSchema,
 });
 
 export const SeveritySchema = z.enum(["critical", "high", "medium", "low"]);
@@ -18,11 +25,11 @@ export const RedFindingSchema = z.object({
   likelihood: z.number().int().min(1).max(5), impact: z.number().int().min(1).max(5),
   description: z.string(), attackPath: z.array(z.string()).min(2), evidence: z.array(z.string()).min(1),
 });
-export const RedTeamResultSchema = z.object({ findings: z.array(RedFindingSchema).min(1).max(12) });
+export const RedTeamResultSchema = z.object({ findings: z.array(RedFindingSchema).min(1).max(5) });
 export const BlueFindingSchema = RedFindingSchema.extend({
   mitigations: z.array(z.string()).min(1), controls: z.array(z.string()).min(1), residualRisk: SeveritySchema,
 });
-export const BlueTeamResultSchema = z.object({ findings: z.array(BlueFindingSchema).min(1).max(12), reviewNotes: z.array(z.string()) });
+export const BlueTeamResultSchema = z.object({ findings: z.array(BlueFindingSchema).min(1).max(5), reviewNotes: z.array(z.string()) });
 export const ThreatModelReportSchema = z.object({
   id: z.string(), createdAt: z.string(), system: SystemInputSchema,
   posture: z.enum(["critical", "elevated", "moderate", "controlled"]),

@@ -2,6 +2,7 @@ import { ThreatModelReportSchema, type SystemInput, type ThreatModelReport } fro
 import type { RedTeamAgent } from "@/lib/ai/red-team"; import type { BlueTeamAgent } from "@/lib/ai/blue-team";
 import { retrieveKnowledge } from "@/lib/knowledge/retriever"; import type { ThreatModelRepository } from "@/lib/turso/repository";
 import { dedupeAndScore } from "@/lib/validation/threat-model";
+import { estimateAnalysisEconomics } from "@/lib/analytics/economics";
 export class ThreatModelOrchestrator {
   constructor(private readonly red: RedTeamAgent, private readonly blue: BlueTeamAgent, private readonly repository: ThreatModelRepository) {}
   async execute(system: SystemInput): Promise<ThreatModelReport> {
@@ -11,7 +12,7 @@ export class ThreatModelOrchestrator {
       const blueTeam = await this.blue.review({ system, redTeam }); const validated = dedupeAndScore(blueTeam);
       const report = ThreatModelReportSchema.parse({ id, createdAt: new Date().toISOString(), system, ...validated,
         summary: `Se identificaron ${validated.findings.length} rutas de amenaza. Priorice los controles sobre identidad, límites de confianza y datos ${system.dataClassification}.`, reviewNotes: blueTeam.reviewNotes });
-      await this.repository.saveAnalysis(report); await this.repository.markCompleted(id); return report;
+      await this.repository.saveAnalysis(report, estimateAnalysisEconomics(system, report.findings)); await this.repository.markCompleted(id); return report;
     } catch (error) { await this.repository.markFailed(id); throw error; }
   }
 }
