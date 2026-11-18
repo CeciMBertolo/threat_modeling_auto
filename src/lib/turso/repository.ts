@@ -16,7 +16,7 @@ export class TursoThreatModelRepository implements ThreatModelRepository {
   async saveAnalysis(report: ThreatModelReport, economics: AnalysisEconomics) {
     const statements: InStatement[] = [
       { sql: "INSERT INTO analysis_runs(id, threat_model_id, score, posture, summary, input_tokens, output_tokens, ai_cost_usd, estimated_impact_usd) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", args: [`run_${report.id}`, report.id, report.score, report.posture, report.summary, economics.inputTokens, economics.outputTokens, economics.aiCostUsd, economics.estimatedImpactUsd] },
-      ...report.findings.map((f) => ({ sql: "INSERT INTO findings(id, threat_model_id, category, severity, payload_json) VALUES (?, ?, ?, ?, ?)", args: [f.id, report.id, f.category, f.severity, JSON.stringify(f)] })),
+      ...report.findings.map((f, index) => ({ sql: "INSERT INTO findings(id, threat_model_id, category, severity, payload_json) VALUES (?, ?, ?, ?, ?)", args: [`${report.id}:${index + 1}`, report.id, f.category, f.severity, JSON.stringify(f)] })),
     ];
     await this.client.batch(statements, "write");
   }

@@ -21,15 +21,15 @@ export const SeveritySchema = z.enum(["critical", "high", "medium", "low"]);
 export const StrideSchema = z.enum(["Spoofing", "Tampering", "Repudiation", "Information Disclosure", "Denial of Service", "Elevation of Privilege"]);
 
 export const RedFindingSchema = z.object({
-  id: z.string(), title: z.string(), category: StrideSchema, severity: SeveritySchema,
+  id: z.string(), title: z.string().max(140), category: StrideSchema, severity: SeveritySchema,
   likelihood: z.number().int().min(1).max(5), impact: z.number().int().min(1).max(5),
-  description: z.string(), attackPath: z.array(z.string()).min(2), evidence: z.array(z.string()).min(1),
+  description: z.string().max(500), attackPath: z.array(z.string().max(180)).min(2).max(3), evidence: z.array(z.string().max(300)).min(1).max(2),
 });
 export const RedTeamResultSchema = z.object({ findings: z.array(RedFindingSchema).min(1).max(5) });
 export const BlueFindingSchema = RedFindingSchema.extend({
-  mitigations: z.array(z.string()).min(1), controls: z.array(z.string()).min(1), residualRisk: SeveritySchema,
+  mitigations: z.array(z.string().max(220)).min(1).max(2), controls: z.array(z.string().max(100)).min(1).max(2), residualRisk: SeveritySchema,
 });
-export const BlueTeamResultSchema = z.object({ findings: z.array(BlueFindingSchema).max(5), reviewNotes: z.array(z.string()) });
+export const BlueTeamResultSchema = z.object({ findings: z.array(BlueFindingSchema).max(5), reviewNotes: z.array(z.string().max(220)).max(3) });
 export const ThreatModelReportSchema = z.object({
   id: z.string(), createdAt: z.string(), system: SystemInputSchema,
   posture: z.enum(["critical", "elevated", "moderate", "controlled"]),
