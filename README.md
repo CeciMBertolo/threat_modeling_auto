@@ -4,6 +4,8 @@ Una PoC para convertir arquitectura documentada en amenazas STRIDE **discutidas 
 
 > Perfil actual: Vercel Workflows + Groq para agentes y Turso para usuarios, sesiones, expedientes y métricas. No requiere Ollama ni un LXC. Los ensayos CPU históricos no demuestran precisión ni una mejora por debate: ver [mediciones y límites reales](docs/LAB_VALIDATION.md).
 
+En los reportes completos, **Exportar CSV** abre una vista previa STRIDE antes de descargar. Incluye todas las candidatas (también descartadas y FP), las últimas revisiones, evidencia, fuentes y DREAD provisional. El archivo conserva la vista al abrirla, usa UTF-8 y protege las celdas contra fórmulas de planilla. JSON y Markdown siguen disponibles; la API admite `GET /api/analyses/:id/export?format=csv` con sesión autenticada.
+
 ## Probar el flujo
 
 1. Iniciar sesión con un usuario activo de la base de datos.

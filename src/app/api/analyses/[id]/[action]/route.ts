@@ -21,6 +21,7 @@ import { fingerprint } from "@/server/pipeline/runner";
 import { boot, cancel } from "@/server/pipeline/worker";
 import { replay } from "@/server/pipeline/replay";
 import { markdown } from "@/server/domain/export";
+import { serializeCsv, strideCsvTable } from "@/shared/stride-csv";
 type Context = { params: Promise<{ id: string; action: string }> };
 export async function POST(request: Request, context: Context) {
   try {
@@ -131,7 +132,17 @@ export async function GET(request: Request, context: Context) {
     if (action !== "export") throw new HttpError(404, "Operación inexistente.");
     const a = await repo.get(id);
     if (!a) throw new HttpError(404, "Análisis inexistente.");
-    const json = new URL(request.url).searchParams.get("format") === "json";
+    const format = new URL(request.url).searchParams.get("format");
+    if (format === "csv")
+      return new Response(serializeCsv(strideCsvTable(a)), {
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="tm-${id}-stride.csv"`,
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    const json = format === "json";
     return new Response(json ? JSON.stringify(a, null, 2) : markdown(a), {
       headers: {
         "Content-Type": json

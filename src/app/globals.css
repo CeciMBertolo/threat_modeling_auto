@@ -1834,6 +1834,134 @@ th {
 .execution-overview {
   margin-bottom: 0.75rem;
 }
+@media (max-width: 600px) {
+  .has-analysis .sidebar {
+    padding: 0.65rem 1rem;
+    gap: 0.5rem;
+  }
+  .has-analysis .brand {
+    font-size: 0.875rem;
+  }
+  .has-analysis .brand b {
+    display: none;
+  }
+  .has-analysis .history button {
+    min-height: 44px;
+    padding: 0.35rem 0.5rem;
+  }
+  .has-analysis .workspace-header {
+    min-height: 64px;
+    padding: 0.5rem 0;
+    margin-bottom: 1rem;
+  }
+  .has-analysis .workspace-nav {
+    margin: 0 0 1rem;
+  }
+  .has-analysis .analysis-title {
+    position: relative;
+    display: block;
+  }
+  .has-analysis .analysis-title .eyebrow {
+    padding-right: 8.5rem;
+    font-size: 0.625rem;
+    letter-spacing: 0.03em;
+  }
+  .has-analysis .analysis-title h1 {
+    font-size: 2.1rem;
+    margin-bottom: 0.5rem;
+  }
+  .has-analysis .analysis-title p {
+    margin: 0.35rem 0;
+    font-size: 0.75rem;
+    line-height: 1.45;
+  }
+  .has-analysis .analysis-title .state {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin: 0;
+    padding: 0.25rem 0.4rem;
+    font-size: 0.625rem;
+  }
+  .has-analysis .run-toolbar {
+    gap: 0.45rem;
+    padding: 0.5rem 0;
+  }
+  .has-analysis .result-summary > div {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.65rem 0.5rem;
+  }
+  .has-analysis .result-summary strong {
+    font-size: 1.5rem;
+  }
+  .has-analysis .result-summary span {
+    font-size: 0.75rem;
+  }
+  .has-analysis .csv-dialog {
+    padding: 1rem;
+  }
+}
+.csv-dialog {
+  font:
+    1rem/1.5 "Plex",
+    sans-serif;
+  width: min(1200px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1.5rem;
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  background: var(--paper);
+  overflow: auto;
+}
+.csv-dialog::backdrop {
+  background: rgb(15 25 23 / 70%);
+}
+.csv-dialog-heading,
+.csv-dialog-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.csv-dialog-heading h2 {
+  margin: 0;
+}
+.csv-dialog-footer {
+  padding-top: 1rem;
+  font-size: 0.8125rem;
+}
+.csv-preview {
+  overflow: auto;
+  max-height: 50dvh;
+  border: 1px solid var(--line);
+  background: var(--white);
+}
+.csv-preview table {
+  margin: 0;
+}
+.csv-preview caption {
+  padding: 0.75rem;
+  text-align: left;
+}
+.csv-preview th {
+  position: sticky;
+  top: 0;
+  background: #e4e8da;
+  white-space: nowrap;
+}
+.csv-preview td {
+  min-width: 180px;
+  max-width: 320px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.csv-preview td:first-child {
+  min-width: 55px;
+}
 .execution-inspector {
   border: 1px solid var(--line);
   background: var(--white);

@@ -13,6 +13,7 @@ import { TraceMap } from "./trace-map";
 import { ExperimentOverview } from "./experiment-overview";
 import { WorkspaceNav } from "./workspace-nav";
 import { ExecutionTimeline } from "./execution-timeline";
+import { CsvExport } from "./csv-export";
 type History = {
   id: string;
   title: string;
@@ -225,7 +226,7 @@ export default function ThreatModelStudio({
     (r) => r.decision !== "pending",
   ).length;
   return (
-    <div className="studio">
+    <div className={`studio${analysis ? " has-analysis" : ""}`}>
       <aside className="sidebar">
         <a
           className="brand"
@@ -557,6 +558,9 @@ export default function ThreatModelStudio({
                 >
                   Markdown
                 </a>
+                {analysis.status === "completed" && (
+                  <CsvExport key={analysis.id} analysis={analysis} />
+                )}
               </div>
             </div>
             {analysis.error && (
@@ -736,19 +740,19 @@ export default function ThreatModelStudio({
             {analysis.status === "completed" && (
               <>
                 <div className="result-summary">
-                  <div>
+                  <div title="Incluye las candidatas descartadas por la síntesis">
                     <strong>{analysis.threats.length}</strong>
-                    <span>Candidatas, incluidas las descartadas</span>
+                    <span>Candidatas</span>
                   </div>
                   <div>
                     <strong>{analysis.debates.length}</strong>
-                    <span>Rondas de debate completadas</span>
+                    <span>Rondas de debate</span>
                   </div>
                   <div>
                     <strong>
                       {reviewed}/{analysis.threats.length}
                     </strong>
-                    <span>Con revisión registrada</span>
+                    <span>Revisadas</span>
                   </div>
                 </div>
                 <p className="report-notice">
