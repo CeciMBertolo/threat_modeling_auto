@@ -34,6 +34,7 @@
   --white: #fbfbf4;
   --header-height: 88px;
   --mono: "Plex Mono", monospace;
+  --display: "Barlow", sans-serif;
   font-family: "Plex", sans-serif;
   font-size: 16px;
   color: var(--ink);
