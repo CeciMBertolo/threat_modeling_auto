@@ -28,9 +28,7 @@ export default function Login() {
   }
   return (
     <main className="login-shell">
-      <a href="https://blabsuy.com" className="wordmark">
-        BLABS<span> / RESEARCH</span>
-      </a>
+      <p className="wordmark">Construido por Cecilia Bertolo.</p>
       <div className="login-card">
         <span className="eyebrow">AGENTIC TM · ACADEMIC EDITION</span>
         <h1>

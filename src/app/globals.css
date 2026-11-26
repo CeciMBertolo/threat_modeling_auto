@@ -298,11 +298,6 @@ li + li {
   border-top: 1px solid #334756;
   padding-top: 1rem;
 }
-.sidebar-footer > span {
-  font-weight: 800;
-  font-family: Georgia, serif;
-  letter-spacing: 0.04em;
-}
 .sidebar-footer p {
   font-size: 0.75rem;
   color: #a7b8c9;
@@ -954,14 +949,6 @@ th {
   text-decoration: none;
   letter-spacing: 0.04em;
   font-size: 1.3rem;
-}
-.wordmark span {
-  font-family: Arial, sans-serif;
-  font-weight: 400;
-  color: var(--muted);
-  font-size: 0.65rem;
-  letter-spacing: 0.1em;
-  margin-left: 0.4rem;
 }
 .login-card {
   margin: auto;

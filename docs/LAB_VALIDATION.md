@@ -52,3 +52,7 @@ El servicio se reinició para desplegar la interfaz corregida; las comprobacione
 Se inspeccionó el informe en escritorio y con viewport de 390 × 844 y 320 × 740: en ambos anchos móviles no hubo desborde horizontal del documento. Esto no sustituye la prueba pendiente de selección y navegación.
 
 La última comprobación visual de navegación quedó temporalmente bloqueada por el aviso de Chrome «Check your saved passwords», que requiere cierre manual por el usuario según la política de control del navegador. Las pruebas automáticas y el despliegue no dependen de ese aviso.
+
+## Autoría de la interfaz
+
+La firma solicitada es «Construido por Cecilia Bertolo». Se reemplazaron la marca y el enlace anterior en login, barra lateral y pie. Tipado, formato y build de producción pasaron. Una comprobación HTTP contra el servicio desplegado verificó la firma tanto en login como en el espacio autenticado y la ausencia de la marca y del eslogan anterior (`evidence/branding.json`). El rollback de esta corrección se limita a los dos componentes y los estilos asociados; no modifica datos ni el pipeline.

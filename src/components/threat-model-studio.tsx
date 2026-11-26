@@ -242,12 +242,7 @@ export default function ThreatModelStudio() {
           ))}
         </nav>
         <div className="sidebar-footer">
-          <span>BLABS.</span>
-          <p>
-            Investigación aplicada.
-            <br />
-            Decisiones humanas.
-          </p>
+          <p>Construido por Cecilia Bertolo.</p>
           <button
             className="text-button"
             onClick={async () => {
@@ -1003,7 +998,7 @@ export default function ThreatModelStudio() {
           </>
         )}
         <footer className="main-footer">
-          <span>BLABS. / AGENTIC TM</span>
+          <span>Construido por Cecilia Bertolo.</span>
           <span>Asistencia, evidencia y criterio humano.</span>
         </footer>
       </main>
