@@ -49,9 +49,9 @@ Se creó una copia consistente de SQLite en el LXC con `VACUUM INTO` y `integrit
 
 El servicio se reinició para desplegar la interfaz corregida; las comprobaciones HTTP posteriores verifican resultados, revisiones, exportaciones, origen y sesión. El caché de Qwen2.5 de 3B se retiró después de guardar la evidencia, porque no aportó mejora en el ensayo.
 
-Se inspeccionó el informe en escritorio y con viewport de 390 × 844 y 320 × 740: en ambos anchos móviles no hubo desborde horizontal del documento. Esto no sustituye la prueba pendiente de selección y navegación.
+Se inspeccionó el informe en escritorio y con viewport de 390 × 844 y 320 × 740: en ambos anchos móviles no hubo desborde horizontal del documento. Después se verificó también la selección real: T6 en escritorio y T3 en móvil, con el detalle a unos 16 px del borde superior y el estado de revisión correcto.
 
-El usuario cerró el aviso de contraseñas de Chrome. Al retomar la navegación, Chrome bloqueó la automatización porque otra extensión tenía una ventana abierta. Se solicitó su cierre; la comprobación final de navegación sigue pendiente de ese desbloqueo. Las pruebas automáticas y el despliegue no dependen de ese aviso.
+El usuario cerró el aviso de contraseñas de Chrome. Otra extensión bloqueó inicialmente el control; al recuperar el acceso se completaron las comprobaciones de selección, debate, fuentes, métricas y firma de Cecilia. No hubo desborde horizontal a 390 ni 320 px. La extensión volvió a interrumpir la última captura, después de esas comprobaciones; se conservan las capturas anteriores de escritorio y móvil en `artifacts/`. Los resultados observados se registran en `evidence/ui-checks.json`.
 
 ## Autoría de la interfaz
 

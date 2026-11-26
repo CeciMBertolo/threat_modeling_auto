@@ -1,0 +1,36 @@
+{
+  "kind": "Observed Chrome UI checks on the deployed application; no simulated model run",
+  "analysisId": "5870d907-06d1-4474-8b10-84b87330c165",
+  "checks": {
+    "ceciliaCreditVisible": true,
+    "oldBLABSBrandAbsent": true,
+    "desktopT6Selection": true,
+    "confirmedReviewVisible": true,
+    "mobileT3Selection": true,
+    "rejectedReviewVisible": true,
+    "metricsTab": true,
+    "knowledgeSourcesTab": true,
+    "debateTab": true
+  },
+  "mobileWidths": [
+    {
+      "viewport": 390,
+      "bodyWidth": 390,
+      "documentWidth": 390
+    },
+    {
+      "viewport": 320,
+      "bodyWidth": 320,
+      "documentWidth": 320
+    }
+  ],
+  "selectedDetailTopPx": {
+    "desktopT6": 15.78125,
+    "mobileT3": 16.1640625
+  },
+  "screenshots": [
+    "artifacts/tm-cecilia-desktop.jpg",
+    "artifacts/tm-cecilia-mobile.jpg"
+  ],
+  "screenshotsCapturedBeforeFinalExtensionInterruption": true
+}
