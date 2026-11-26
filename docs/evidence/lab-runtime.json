@@ -24,6 +24,14 @@
       "name": "qwen3:1.7b",
       "digest": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
       "size": 1359293444
+    },
+    {
+      "name": "qwen3:4b-instruct-2507-q4_K_M",
+      "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+      "size": 2497293803,
+      "diagnosticOnly": true,
+      "keptOnDisk": true,
+      "unloadedAfterCheck": true
     }
   ],
   "activeDefaultModel": "qwen3:1.7b",

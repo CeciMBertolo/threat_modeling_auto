@@ -51,8 +51,16 @@ El servicio se reinició para desplegar la interfaz corregida; las comprobacione
 
 Se inspeccionó el informe en escritorio y con viewport de 390 × 844 y 320 × 740: en ambos anchos móviles no hubo desborde horizontal del documento. Esto no sustituye la prueba pendiente de selección y navegación.
 
-La última comprobación visual de navegación quedó temporalmente bloqueada por el aviso de Chrome «Check your saved passwords», que requiere cierre manual por el usuario según la política de control del navegador. Las pruebas automáticas y el despliegue no dependen de ese aviso.
+El usuario cerró el aviso de contraseñas de Chrome. Al retomar la navegación, Chrome bloqueó la automatización porque otra extensión tenía una ventana abierta. Se solicitó su cierre; la comprobación final de navegación sigue pendiente de ese desbloqueo. Las pruebas automáticas y el despliegue no dependen de ese aviso.
 
 ## Autoría de la interfaz
 
 La firma solicitada es «Construido por Cecilia Bertolo». Se reemplazaron la marca y el enlace anterior en login, barra lateral y pie. Tipado, formato y build de producción pasaron. Una comprobación HTTP contra el servicio desplegado verificó la firma tanto en login como en el espacio autenticado y la ausencia de la marca y del eslogan anterior (`evidence/branding.json`). El rollback de esta corrección se limita a los dos componentes y los estilos asociados; no modifica datos ni el pipeline.
+
+## Modelo local de mayor capacidad · Qwen3 4B
+
+Por preferencia del usuario se mantuvo toda la inferencia local y se probó `qwen3:4b-instruct-2507-q4_K_M` del catálogo oficial. La llamada usó el mismo rol Blue, prompt `academic-prompts-3`, arquitectura, seis candidatas, fuentes y observaciones Red del ensayo anterior. No es una ejecución completa con ese modelo ni una evaluación reservada.
+
+Consumió **843,277 segundos (14 min 3 s)**, 3.365 tokens de entrada y 1.005 de salida informados. Con contexto de 16.384 y dos threads, Ollama informó unos 4.877 MiB para el modelo cargado; el servicio web permaneció activo. La salida fue diferente del baseline, pero **los seis dictámenes siguieron siendo `supported`**. El escenario T3 de rechazar pedidos volvió a considerarse respaldado, pese a no existir ese endpoint en el documento. También confundió la falta de límites en la API con una base de datos expuesta directamente.
+
+La prueba no mostró una corrección de esos errores que justificara cambiar el predeterminado a un modelo más lento. Se conserva Qwen3 1.7B como perfil del laboratorio; el 4B queda descargado para otros ensayos y se descargó de memoria al finalizar. No se configuraron claves ni inferencia cloud. El resultado íntegro, digest, parámetros y decisión quedan en `evidence/model-check-qwen3-4b.json`. La revisión humana sigue siendo necesaria y no se considera demostrada la hipótesis de mejora mediante debate.

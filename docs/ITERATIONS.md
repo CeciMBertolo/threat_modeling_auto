@@ -25,6 +25,7 @@ Base: CeciMBertolo/threat_modeling_auto, commit `71a4799db40c5505a9fc2589165f81a
 - `evidence/deployed-source.json`: 35 archivos de ejecución coinciden entre la Mac y el LXC.
 - `evidence/session-revocation.json`: el token de sesión anterior al logout devuelve 401 al reutilizarlo.
 - `evidence/dependency-audit.json`: auditoría del lockfile, incluyendo dependencias de desarrollo.
+- `evidence/model-check-qwen3-4b.json`: comparación local del rol Blue con un modelo mayor, sin mejora observable en los dictámenes erróneos.
 - `evidence/build.txt`: build local de producción. También se construyó en Linux dentro del LXC dedicado.
 - `ARCHITECTURE.md`: flujo, DER, restricciones y diferencias respecto del RFC.
 - `DEFENSE.md` y `../evaluation/README.md`: protocolo de evaluación humana, sin métricas ficticias.

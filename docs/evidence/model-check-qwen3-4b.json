@@ -1,0 +1,126 @@
+{
+  "kind": "development model check, not held-out evaluation",
+  "parentAnalysisId": "5870d907-06d1-4474-8b10-84b87330c165",
+  "promptVersion": "academic-prompts-3",
+  "usage": {
+    "inputTokens": 3365,
+    "outputTokens": 1005,
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "provider": "ollama",
+    "durationMs": 843277
+  },
+  "output": {
+    "observations": [
+      {
+        "threatId": "T1",
+        "assessment": "supported",
+        "reasoning": "El atacante puede impersonar a un cliente autenticado para acceder a datos no autorizados. La API verifica la firma JWT pero no se comprueba la propiedad del pedido, lo que permite el ataque. Esto representa un riesgo de Spoofing, ya que el atacante puede falsificar la identidad de un cliente autenticado sin validación adicional de la propiedad del pedido.",
+        "proposal": "Implementar validación de propiedad del pedido en la API y agregar un token de propiedad en los JWT.",
+        "evidenceIds": [
+          "D2",
+          "D3",
+          "D4"
+        ]
+      },
+      {
+        "threatId": "T2",
+        "assessment": "supported",
+        "reasoning": "La API permite modificar datos de pedido sin validación, lo que permite a un atacante alterar información sensible como nombre, dirección y total del cliente. Este riesgo de Tampering se agrava porque no se valida la integridad de los datos, y la falta de tokens de propiedad facilita la manipulación.",
+        "proposal": "Implementar validación de datos en la API y usar tokens de propiedad en los JWT.",
+        "evidenceIds": [
+          "D2",
+          "D6"
+        ]
+      },
+      {
+        "threatId": "T3",
+        "assessment": "supported",
+        "reasoning": "La API no registra solicitudes, lo que permite a un atacante rechazar pedidos sin dejar evidencia. Esto constituye un riesgo de Repudiation, ya que no hay un registro que permita verificar que una acción fue realizada. La ausencia de auditoría hace que la acción pueda ser negada sin pruebas.",
+        "proposal": "Implementar un registro de auditoría en la API y registrar cada solicitud.",
+        "evidenceIds": [
+          "D2",
+          "D6"
+        ]
+      },
+      {
+        "threatId": "T4",
+        "assessment": "supported",
+        "reasoning": "El atacante puede obtener datos de pedido sin autorización, ya que la API no tiene mecanismos de control de acceso ni registro de auditoría. Este riesgo de Information Disclosure se agrava porque los datos sensibles se exponen sin validación de permisos ni protección de acceso.",
+        "proposal": "Implementar un registro de auditoría en la API y limitar el acceso a los datos.",
+        "evidenceIds": [
+          "D2",
+          "D6"
+        ]
+      },
+      {
+        "threatId": "T5",
+        "assessment": "supported",
+        "reasoning": "La base de datos no tiene límites de solicitudes, lo que permite a un atacante saturarla y limitar el acceso a los datos de pedidos. Este riesgo de Denial of Service se presenta porque la base de datos está expuesta sin protección contra cargas excesivas.",
+        "proposal": "Implementar límites de solicitudes en la base de datos y limitar el acceso a los datos.",
+        "evidenceIds": [
+          "D4"
+        ]
+      },
+      {
+        "threatId": "T6",
+        "assessment": "supported",
+        "reasoning": "La API permite que un atacante acceda a datos de pedido no autorizados mediante el uso de un endpoint de exportación que confía en el rol recibido en el cuerpo JSON sin validación. Este riesgo de Elevation of Privilege se debe a la ausencia de validación de roles y a la falta de límites de privilegios en el servidor.",
+        "proposal": "Implementar límites de privilegios en la API y limitar el acceso a los datos.",
+        "evidenceIds": [
+          "D5"
+        ]
+      }
+    ],
+    "summary": "El portal de pedidos presenta múltiples riesgos de ataque, incluyendo impersonación, modificación de datos, rechazo de pedidos, divulgación de datos, ataque a la base de datos y elevación de privilegios. Las soluciones propuestas abordan estos riesgos mediante validación de propiedad, registro de auditoría y límites de recursos. Cada riesgo está respaldado por evidencia documentada en el flujo de datos y en las descripciones de componentes y controles. Las medidas propuestas son técnicamente viables y alineadas con buenas prácticas de seguridad, como la validación de entrada, el uso de tokens de propiedad y el registro de auditoría."
+  },
+  "identicalToBaselineBlue": false,
+  "assessments": [
+    {
+      "threatId": "T1",
+      "baseline": "supported",
+      "current": "supported"
+    },
+    {
+      "threatId": "T2",
+      "baseline": "supported",
+      "current": "supported"
+    },
+    {
+      "threatId": "T3",
+      "baseline": "supported",
+      "current": "supported"
+    },
+    {
+      "threatId": "T4",
+      "baseline": "supported",
+      "current": "supported"
+    },
+    {
+      "threatId": "T5",
+      "baseline": "supported",
+      "current": "supported"
+    },
+    {
+      "threatId": "T6",
+      "baseline": "supported",
+      "current": "supported"
+    }
+  ],
+  "runtime": {
+    "modelDigest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+    "quantization": "Q4_K_M",
+    "modelSizeBytes": 2497293803,
+    "contextTokens": 16384,
+    "temperature": 0,
+    "threads": 2,
+    "observedModelMemoryMiB": 4877,
+    "maxOutputTokens": 2400,
+    "source": "https://ollama.com/library/qwen3:4b-instruct-2507-q4_K_M"
+  },
+  "decision": {
+    "changeDefault": false,
+    "reason": "All six assessments stayed supported, including the undocumented order-rejection operation. One development Blue-role check does not establish model accuracy.",
+    "modelKeptOnDisk": true,
+    "unloadedAfterCheck": true
+  }
+}
