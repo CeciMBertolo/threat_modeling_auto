@@ -153,7 +153,7 @@ select {
 }
 input::placeholder,
 textarea::placeholder {
-  color: #737c71;
+  color: #515c56;
   opacity: 1;
 }
 textarea {
@@ -2047,13 +2047,21 @@ th {
   font-weight: 600;
 }
 .fp-button {
-  color: #923d25;
-  border-color: #b55e46;
+  background: var(--white);
+  color: #87331f;
+  border-color: #87331f;
   justify-self: start;
+}
+.fp-button:hover {
+  background: #f3ddd4;
+  color: #6c281b;
 }
 .fp-button[aria-pressed="true"] {
   background: #923d25;
   color: white;
+}
+.fp-button[aria-pressed="true"]:hover {
+  background: #782b1b;
 }
 #review-reason {
   scroll-margin-top: 120px;
