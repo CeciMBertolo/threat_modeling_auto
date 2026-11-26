@@ -11,6 +11,7 @@ import { score } from "@/shared/scoring";
 import { LogoutButton } from "./logout-button";
 import { TraceMap } from "./trace-map";
 import { ExperimentOverview } from "./experiment-overview";
+import { WorkspaceNav } from "./workspace-nav";
 type History = {
   id: string;
   title: string;
@@ -274,6 +275,7 @@ export default function ThreatModelStudio({
             <LogoutButton />
           </div>
         </header>
+        <WorkspaceNav active="cases" />
         {!executionEnabled && (
           <p className="helper banner" role="status">
             Sesión y archivo disponibles. Los análisis están en pausa hasta
@@ -571,8 +573,8 @@ export default function ThreatModelStudio({
                   <span className="tag">Progreso real por etapa</span>
                 </div>
                 <p className="muted">
-                  El modelo local puede tardar varios minutos. Podés cerrar esta
-                  pestaña: el trabajo sigue en el servidor.
+                  Cada etapa se registra al ejecutarse. Podés cerrar esta
+                  pestaña: el trabajo continúa y conserva sus checkpoints.
                 </p>
                 <div className="step-list">
                   {!analysis.steps.length && (
@@ -615,6 +617,41 @@ export default function ThreatModelStudio({
                     </div>
                   ))}
                 </div>
+              </section>
+            )}
+            {analysis.steps.length > 0 && (
+              <section className="panel agent-log" id="agent-log">
+                <span className="eyebrow">REGISTRO DE LOS AGENTES</span>
+                <h2>Bitácora de ejecución.</h2>
+                <p className="helper">
+                  Respuestas estructuradas, errores y consumo por intento. Abrí
+                  una etapa para inspeccionar su salida registrada.
+                </p>
+                {analysis.steps.map((s) => (
+                  <details
+                    key={`${s.name}-${s.attempt}`}
+                    className="agent-log-entry"
+                  >
+                    <summary>
+                      {s.name} · intento {s.attempt} · {s.status}
+                    </summary>
+                    <p className="helper">
+                      {new Date(s.startedAt).toLocaleString("es-UY")} ·{" "}
+                      {(s.durationMs / 1000).toFixed(1)} s ·{" "}
+                      {s.usage?.provider || "Proveedor sin respuesta"} /{" "}
+                      {s.usage?.model || "Modelo sin respuesta"}
+                      <br />
+                      Entrada: {s.usage?.inputTokens ?? "Desconocida"} · Salida:{" "}
+                      {s.usage?.outputTokens ?? "Desconocida"}
+                    </p>
+                    {s.error && <p className="error">{s.error}</p>}
+                    {s.output !== undefined ? (
+                      <pre>{JSON.stringify(s.output, null, 2)}</pre>
+                    ) : (
+                      <p>La respuesta todavía no fue registrada.</p>
+                    )}
+                  </details>
+                ))}
               </section>
             )}
             {analysis.architecture && (
@@ -763,7 +800,7 @@ export default function ThreatModelStudio({
                     <strong>
                       {reviewed}/{analysis.threats.length}
                     </strong>
-                    <span>Con revisión humana registrada</span>
+                    <span>Con revisión registrada</span>
                   </div>
                 </div>
                 <p className="report-notice">
@@ -947,8 +984,9 @@ export default function ThreatModelStudio({
                     <h2>Consumo medido. Supuestos explícitos.</h2>
                     <p className="muted">
                       Tokens informados por el proveedor. Un dato ausente se
-                      muestra como desconocido. El modelo local no factura API;
-                      el costo eléctrico y de hardware no está medido.
+                      muestra como desconocido. Estas cifras son consumo real;
+                      no se estima un costo monetario sin una tarifa
+                      configurada.
                     </p>
                     <div className="table-wrap">
                       <table>
@@ -1137,6 +1175,9 @@ function Finding({
     current?.mitigation || synthesis?.mitigation || t.mitigation,
   );
   const [decision, setDecision] = useState(current?.decision || "pending");
+  const [fpMode, setFpMode] = useState(
+    current?.classification === "false_positive",
+  );
   const [category, setCategory] = useState(current?.category || t.category);
   const [title, setTitle] = useState(current?.title || t.title);
   return (
@@ -1146,7 +1187,11 @@ function Finding({
       </span>
       <h2>{current?.title || t.title}</h2>
       <p className="tag">
-        Revisión del operador: {sourceLabel(current?.decision || "pending")}
+        Revisión: {sourceLabel(current?.decision || "pending")}
+        {current?.classification === "false_positive" ? " · FP" : ""}
+        {current?.evaluationMethod === "codex_development"
+          ? " · Codex (desarrollo)"
+          : ""}
       </p>
       <h3>Escenario propuesto por el modelo</h3>
       <p>{t.scenario}</p>
@@ -1209,11 +1254,37 @@ function Finding({
             mitigation,
             category,
             title,
+            classification:
+              decision === "confirmed"
+                ? "true_positive"
+                : fpMode && decision === "rejected"
+                  ? "false_positive"
+                  : undefined,
+            evaluationMethod: "human",
           });
         }}
       >
         <span className="eyebrow">TU CRITERIO CUENTA</span>
         <h3>Revisión humana</h3>
+        <button
+          type="button"
+          className="fp-button"
+          aria-pressed={fpMode}
+          disabled={busy}
+          onClick={() => {
+            setDecision("rejected");
+            setFpMode(true);
+            document.getElementById("review-reason")?.focus();
+          }}
+        >
+          FP · Marcar falso positivo
+        </button>
+        {fpMode && (
+          <p className="helper">
+            Explicá qué evidencia contradice el hallazgo y guardá el FP. Quedará
+            registrado en las métricas.
+          </p>
+        )}
         <label>
           Título revisado
           <input
@@ -1241,7 +1312,10 @@ function Finding({
           Decisión
           <select
             value={decision}
-            onChange={(e) => setDecision(e.target.value as typeof decision)}
+            onChange={(e) => {
+              setDecision(e.target.value as typeof decision);
+              setFpMode(false);
+            }}
           >
             <option value="pending">Pendiente</option>
             <option value="confirmed">Confirmar</option>
@@ -1261,6 +1335,7 @@ function Finding({
         <label>
           Motivo
           <textarea
+            id="review-reason"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             required
@@ -1269,7 +1344,9 @@ function Finding({
             placeholder="Explicá tu decisión; queda en el historial."
           />
         </label>
-        <button disabled={busy}>Guardar revisión</button>
+        <button disabled={busy}>
+          {fpMode ? "Guardar FP" : "Guardar revisión"}
+        </button>
         {current && (
           <p className="helper" role="status">
             Última revisión: {sourceLabel(current.decision)} ·{" "}

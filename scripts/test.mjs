@@ -6,6 +6,7 @@ const env = {
   VERCEL: "0",
   WORKER_ENABLED: "false",
   ANALYSIS_ENABLED: "true",
+  EXECUTION_MODE: "persistent",
 };
 for (const name of Object.keys(env))
   if (/TOKEN|SECRET|PASSWORD|API_KEY/.test(name) || name === "DATABASE_URL")

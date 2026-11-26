@@ -20,7 +20,7 @@ export function markdown(a: Analysis) {
     lines.push(
       `### ${t.id}: ${review?.title || t.title}`,
       `${review?.category || t.category} · DREAD provisional ${score(t).total}/10 · ${score(t).priority}`,
-      `Síntesis: ${decision?.decision || "pendiente"} · Revisión humana: ${review?.decision || "pending"}`,
+      `Síntesis: ${decision?.decision || "pendiente"} · Revisión: ${review?.decision || "pending"} · Clasificación: ${review?.classification || "sin clasificar"} · Método: ${review?.evaluationMethod === "codex_development" ? "Codex (evaluación automática de desarrollo)" : "humano"}`,
       t.scenario,
       `Prerequisitos: ${t.prerequisites.join("; ")}`,
       `Impacto: ${t.impact}`,
@@ -28,7 +28,7 @@ export function markdown(a: Analysis) {
       `Evidencia: ${t.evidenceIds.join(", ")} · Componentes: ${t.componentIds.join(", ")} · Fuentes: ${t.sourceIds.join(", ")}`,
       `Supuestos: ${t.assumptions.join("; ") || "Sin supuestos declarados"}`,
       `Motivo síntesis: ${decision?.reasoning || "No disponible"}`,
-      `Motivo humano: ${review?.reason || "Pendiente"}`,
+      `Motivo de revisión: ${review?.reason || "Pendiente"}`,
       "",
     );
   }

@@ -1,5 +1,6 @@
 import { workerEnabled } from "@/server/deployment";
 import { requireExecution } from "@/server/pipeline/execution";
+import { dispatch } from "@/server/pipeline/dispatch";
 import { z } from "zod";
 import {
   ArchitectureSchema,
@@ -45,6 +46,7 @@ export async function POST(request: Request, context: Context) {
         a,
         ConfigSchema.parse(await body(request, 1000)),
       );
+      await dispatch(copy.id);
       return Response.json({ id: copy.id }, { status: 202 });
     }
     if (action === "confirm") {
@@ -76,6 +78,7 @@ export async function POST(request: Request, context: Context) {
       a.phase = "analyze";
       a.status = "queued";
       await repo.save(a, "awaiting_confirmation");
+      await dispatch(a.id);
       return Response.json({ ok: true }, { status: 202 });
     }
     if (action === "resume") {
@@ -90,6 +93,7 @@ export async function POST(request: Request, context: Context) {
       a.status = "queued";
       a.error = null;
       await repo.save(a, previousStatus);
+      await dispatch(a.id);
       return Response.json({ ok: true }, { status: 202 });
     }
     if (action === "cancel") {
@@ -100,7 +104,7 @@ export async function POST(request: Request, context: Context) {
     if (action === "review") {
       if (a.status !== "completed")
         throw new HttpError(409, "Esperá a que termine el análisis.");
-      const input = ReviewSchema.extend({ threatId: z.string() }).parse(
+      const input = ReviewSchema.safeExtend({ threatId: z.string() }).parse(
         await body(request, 8000),
       );
       if (!a.threats.some((t) => t.id === input.threatId))
@@ -110,6 +114,7 @@ export async function POST(request: Request, context: Context) {
         reviewerId: reviewer?.id,
         reviewerUsername: reviewer?.username,
         ...input,
+        evaluationMethod: input.evaluationMethod || "human",
         createdAt: new Date().toISOString(),
       });
       return Response.json({ ok: true });

@@ -2,7 +2,7 @@
 
 Una PoC para convertir arquitectura documentada en amenazas STRIDE **discutidas y revisables**, inspirada en AgenticTM Pro y el RFC académico. El resultado es un borrador con evidencia, debate Red/Blue, síntesis, puntuación provisional y decisión humana.
 
-> Despliegue actual: Vercel + Turso para sesiones, archivo, revisión y exportación. La ejecución de nuevos análisis está pausada hasta elegir proveedor de IA y configurar su ejecución. Ollama no forma parte de este despliegue. Los ensayos CPU históricos no demuestran precisión ni una mejora por debate: ver [mediciones y límites reales](docs/LAB_VALIDATION.md).
+> Perfil actual: Vercel Workflows + Groq para agentes y Turso para usuarios, sesiones, expedientes y métricas. No requiere Ollama ni un LXC. Los ensayos CPU históricos no demuestran precisión ni una mejora por debate: ver [mediciones y límites reales](docs/LAB_VALIDATION.md).
 
 ## Probar el flujo
 
@@ -12,7 +12,7 @@ Una PoC para convertir arquitectura documentada en amenazas STRIDE **discutidas 
 4. Seguir el progreso real de STRIDE, Red/Blue (una o dos rondas) y síntesis.
 5. Revisar un hallazgo con sus fragmentos y fuentes, corregir título, categoría o mitigación, registrar un motivo y exportar JSON o Markdown.
 
-Los pasos que invocan modelos requieren habilitar el ejecutor. Mientras tanto, se pueden consultar los casos y revisar/exportar resultados históricos. Cinco RFC sintéticos de comercio, salud, logística, educación y finanzas incluyen arquitecturas de referencia escritas para la demo; están identificadas como tales, pendientes de confirmación y sin métricas inventadas.
+El proveedor y su API key se configuran sólo en el servidor. Los documentos de `evaluation/development/` son casos ficticios de desarrollo para corridas reales por API, no una evaluación ciega. Pasan por extracción y confirmación, sin arquitecturas o hallazgos precargados.
 
 Desde una arquitectura confirmada se puede crear otra ejecución A/B/C sin repetir extracción ni copiar hallazgos; cada una conserva su análisis de origen. Para comparar resultados hay que mantener también modelo, prompts y corpus fijos.
 
@@ -32,7 +32,7 @@ pnpm dev
 
 Los usuarios se provisionan con `scripts/manage-users.ts`, usando scrypt con salt aleatorio por cuenta. No existen credenciales predeterminadas ni un login de respaldo por variables de entorno. El espacio de trabajo es compartido por sus usuarios autorizados. El script de provisión invalida las sesiones anteriores al cambiar una contraseña.
 
-En Vercel se requiere `DATABASE_URL=libsql://...` y `DATABASE_AUTH_TOKEN`: sesiones, trabajos, revisiones y corpus viven en Turso. Para desarrollo también se admite `DATABASE_URL=file:./data/academic.sqlite`. Los esquemas se inicializan de forma idempotente. El frontend/API funciona en serverless; el worker persistente no. Ver [operación y despliegue](docs/DEPLOYMENT.md) antes de habilitar análisis.
+En Vercel se requiere `DATABASE_URL=libsql://...` y `DATABASE_AUTH_TOKEN`: sesiones, trabajos, revisiones y corpus viven en Turso. Para desarrollo también se admite `DATABASE_URL=file:./data/academic.sqlite`. Los esquemas se inicializan de forma idempotente. Vercel Workflows ejecuta cada fase fuera de la petición HTTP del usuario; una concesión de ejecución evita duplicar trabajo o guardar respuestas de ejecuciones reemplazadas. Ver [operación y despliegue](docs/DEPLOYMENT.md).
 
 ## Qué hace cada estrategia
 
@@ -50,6 +50,10 @@ Corpus pequeño, público y versionado: OWASP Cheat Sheets, NIST SP 800-30 / 800
 
 Cada intento guarda duración, proveedor, modelo y tokens informados. Si el proveedor no devuelve consumo, queda desconocido. Se eliminaron las estimaciones monetarias ficticias de la PoC original. El perfil local no factura API y no mide costo eléctrico.
 
+`/metrics` muestra métricas generales de todos los intentos, por modelo y por caso. El escenario acordado de 8 h por jornada, 2–5 días manuales, 2–3 TM por sprint y 2 h humanas con la herramienta proyecta **14–38 h por TM y 28–114 h por sprint**. Los supuestos son editables y persistidos; no son ahorro humano medido. Las repeticiones del mismo documento no multiplican el impacto.
+
+El botón **FP** prepara un rechazo por falso positivo; exige motivo y guardar la revisión. La métrica usa la última etiqueta por hallazgo, separa revisión humana de evaluación automática Codex y deja las candidatas pendientes fuera del denominador de precisión. Ver [definiciones y límites](docs/METRICS.md).
+
 ## Validación y defensa
 
 ```sh
@@ -63,6 +67,7 @@ pnpm evaluate report.json labels.json metrics.json
 
 - [Diseño, flujo y DER](docs/ARCHITECTURE.md)
 - [Vercel, Turso, usuarios y configuración de ejecución](docs/DEPLOYMENT.md)
+- [Tokens, tiempos, FP e impacto proyectado](docs/METRICS.md)
 - [Guion de defensa y protocolo de evaluación](docs/DEFENSE.md)
 - [Resultados reales y limitaciones del modelo CPU](docs/LAB_VALIDATION.md)
 - [Diez iteraciones y evidencias](docs/ITERATIONS.md)
@@ -72,6 +77,6 @@ Las pruebas con un proveedor inyectado verifican contratos y topología, no cali
 
 ## Operación y límites
 
-El proyecto Vercel se despliega en una cuenta propia, separado del despliegue original. Las claves sólo viven en variables privadas del servidor. `ANALYSIS_ENABLED=false` mantiene sesión, historial, revisión y exportación disponibles y rechaza nuevas ejecuciones con HTTP 503 antes de modificar la cola. No hay inferencia en el LXC ni dependencia de Ollama en esta configuración.
+El proyecto Vercel se despliega en una cuenta propia, separado del despliegue original. Las claves sólo viven en variables privadas del servidor. `EXECUTION_MODE=workflow` usa el backend durable de Vercel. `ANALYSIS_ENABLED=false` permite pausar nuevas ejecuciones conservando sesión, historial, revisión y exportación. El worker de timers queda deshabilitado. No hay inferencia en el LXC ni dependencia de Ollama.
 
 Máximo 4 MB en Vercel (5 MB en servidor persistente), 10 páginas de PDF con texto, 30.000 caracteres extraídos, un análisis activo y tres plazas totales entre cola y ejecución. No hay OCR, ejecución de herramientas, navegación de enlaces subidos ni pentesting. El límite de consumo y los errores son visibles. Ver [diseño](docs/ARCHITECTURE.md) para las diferencias deliberadas respecto del RFC y sus límites de seguridad.

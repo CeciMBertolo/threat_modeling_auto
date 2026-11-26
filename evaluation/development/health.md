@@ -1,4 +1,4 @@
-# DEMO · Agenda de salud
+# RFC de desarrollo · Agenda de salud
 Caso sintético para probar el flujo; todas las personas y citas son ficticias.
 Un portal de pacientes y profesionales utiliza HTTPS con una API de agenda. La API mantiene citas y documentos de prueba en PostgreSQL privado. Los adjuntos se entregan con enlaces firmados de quince minutos desde almacenamiento privado.
 La API valida JWT y obtiene el rol de la base del servidor. La interfaz no puede elegir su rol. Las consultas son parametrizadas y las contraseñas se almacenan con Argon2id. La sesión usa cookies Secure y HttpOnly.

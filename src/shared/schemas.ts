@@ -107,13 +107,32 @@ export const SynthesisSchema = z.object({
   summary: text,
 });
 export type Synthesis = z.infer<typeof SynthesisSchema>;
-export const ReviewSchema = z.object({
-  decision: z.enum(["confirmed", "rejected", "pending"]),
-  reason: z.string().trim().min(3).max(1200),
-  mitigation: z.string().trim().min(3).max(1200).optional(),
-  category: Stride.optional(),
-  title: z.string().trim().min(3).max(160).optional(),
-});
+export const ReviewSchema = z
+  .object({
+    decision: z.enum(["confirmed", "rejected", "pending"]),
+    reason: z.string().trim().min(3).max(1200),
+    mitigation: z.string().trim().min(3).max(1200).optional(),
+    category: Stride.optional(),
+    title: z.string().trim().min(3).max(160).optional(),
+    classification: z
+      .enum(["true_positive", "false_positive", "uncertain"])
+      .optional(),
+    evaluationMethod: z.enum(["human", "codex_development"]).optional(),
+  })
+  .refine(
+    (r) => r.classification !== "false_positive" || r.decision === "rejected",
+    {
+      message: "Un falso positivo debe estar rechazado.",
+      path: ["classification"],
+    },
+  )
+  .refine(
+    (r) => r.classification !== "true_positive" || r.decision === "confirmed",
+    {
+      message: "Un hallazgo sustentado debe estar confirmado.",
+      path: ["classification"],
+    },
+  );
 export type Review = z.infer<typeof ReviewSchema> & {
   threatId: string;
   createdAt: string;
@@ -150,6 +169,7 @@ export type Knowledge = {
   hash: string;
 };
 export type Analysis = {
+  executionToken?: string;
   demo?: {
     kind: "synthetic";
     business: string;

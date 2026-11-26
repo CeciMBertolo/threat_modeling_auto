@@ -12,6 +12,8 @@ export const schemaStatements = `
       CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL,user_id TEXT REFERENCES users(id));
       CREATE TABLE IF NOT EXISTS login_limits(key TEXT PRIMARY KEY, attempts INTEGER NOT NULL, reset_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS worker_state(id TEXT PRIMARY KEY,last_seen_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS execution_leases(analysis_id TEXT PRIMARY KEY REFERENCES analyses(id) ON DELETE CASCADE,token TEXT NOT NULL,updated_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS metrics_settings(id TEXT PRIMARY KEY,payload TEXT NOT NULL,updated_by TEXT REFERENCES users(id),updated_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS knowledge(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
       CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(id UNINDEXED, content, tokenize='unicode61 remove_diacritics 2');
     `
@@ -68,7 +70,7 @@ export function db(): Promise<Client> {
   }));
 }
 function payload(a: Analysis) {
-  const { steps: _s, reviews: _r, ...rest } = a;
+  const { steps: _s, reviews: _r, executionToken: _token, ...rest } = a;
   return JSON.stringify(rest);
 }
 export async function create(a: Analysis) {
@@ -81,7 +83,7 @@ export async function create(a: Analysis) {
     if (Number(count.rows[0].n) >= 3)
       throw new Error("Queue full: finish or cancel a pending analysis.");
     await tx.execute({
-      sql: "INSERT INTO analyses VALUES (?,?,?,?,?,?,?)",
+      sql: "INSERT INTO analyses(id,title,status,phase,payload,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
       args: [
         a.id,
         a.title,
@@ -102,7 +104,7 @@ export async function get(id: string): Promise<Analysis | null> {
   const c = await db();
   const row = (
     await c.execute({
-      sql: "SELECT payload,status,phase FROM analyses WHERE id=?",
+      sql: "SELECT a.payload,a.status,a.phase,l.token FROM analyses a LEFT JOIN execution_leases l ON l.analysis_id=a.id WHERE a.id=?",
       args: [id],
     })
   ).rows[0];
@@ -110,6 +112,7 @@ export async function get(id: string): Promise<Analysis | null> {
   const a = JSON.parse(String(row.payload)) as Analysis;
   a.status = String(row.status) as Analysis["status"];
   a.phase = String(row.phase) as Analysis["phase"];
+  if (row.token) a.executionToken = String(row.token);
   const [steps, reviews] = await Promise.all([
     c.execute({
       sql: "SELECT * FROM steps WHERE analysis_id=? ORDER BY started_at,rowid",
@@ -145,7 +148,7 @@ export async function save(a: Analysis, expectedStatus?: Analysis["status"]) {
   const c = await db();
   a.updatedAt = new Date().toISOString();
   const result = await c.execute({
-    sql: `UPDATE analyses SET title=?,status=?,phase=?,payload=?,updated_at=? WHERE id=?${expectedStatus ? " AND status=?" : ""}`,
+    sql: `UPDATE analyses SET title=?,status=?,phase=?,payload=?,updated_at=? WHERE id=?${expectedStatus ? " AND status=?" : ""}${a.executionToken ? " AND EXISTS (SELECT 1 FROM execution_leases WHERE analysis_id=analyses.id AND token=?)" : ""}`,
     args: [
       a.title,
       a.status,
@@ -154,6 +157,7 @@ export async function save(a: Analysis, expectedStatus?: Analysis["status"]) {
       a.updatedAt,
       a.id,
       ...(expectedStatus ? [expectedStatus] : []),
+      ...(a.executionToken ? [a.executionToken] : []),
     ],
   });
   if (!result.rowsAffected)

@@ -1,5 +1,6 @@
 import { workerEnabled } from "@/server/deployment";
 import { requireExecution } from "@/server/pipeline/execution";
+import { dispatch } from "@/server/pipeline/dispatch";
 import { z } from "zod";
 import { requireAuth, sameOrigin, HttpError } from "@/server/security/auth";
 import { body, errorResponse } from "@/server/security/http";
@@ -97,6 +98,7 @@ export async function POST(request: Request) {
       error: null,
     };
     await repo.create(a);
+    await dispatch(a.id);
     return Response.json({ id: a.id, status: a.status }, { status: 202 });
   } catch (e) {
     if (e instanceof RfcValidationError)

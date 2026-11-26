@@ -2,7 +2,11 @@ import { requireAuth } from "@/server/security/auth";
 import { db, workerStatus } from "@/server/repositories/sqlite";
 import { errorResponse } from "@/server/security/http";
 import type { Analysis } from "@/shared/schemas";
-import { analysisEnabled } from "@/server/deployment";
+import {
+  analysisEnabled,
+  workflowEnabled,
+  modelConfigured,
+} from "@/server/deployment";
 export async function GET() {
   try {
     await requireAuth();
@@ -34,7 +38,13 @@ export async function GET() {
     return Response.json(
       {
         experiments,
-        worker: { ...worker, available: analysisEnabled() && worker.available },
+        worker: {
+          ...worker,
+          available:
+            analysisEnabled() &&
+            modelConfigured() &&
+            (workflowEnabled() || worker.available),
+        },
       },
       { headers: { "Cache-Control": "no-store" } },
     );

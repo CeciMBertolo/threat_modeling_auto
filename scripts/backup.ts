@@ -20,6 +20,8 @@ else {
     "knowledge",
     "knowledge_fts",
     "worker_state",
+    "execution_leases",
+    "metrics_settings",
   ];
   const snapshot = await c.batch(
     tables.map((t) => `SELECT * FROM ${t}`),

@@ -38,3 +38,15 @@ await test("paused analysis refuses model work without opening a DB or starting 
       error instanceof Error && "status" in error && error.status === 503,
   );
 });
+await test("a configured durable executor enables analysis without starting a persistent worker", async () => {
+  process.env.VERCEL = "1";
+  process.env.ANALYSIS_ENABLED = "true";
+  process.env.EXECUTION_MODE = "workflow";
+  process.env.LLM_PROVIDER = "groq";
+  process.env.LLM_MODEL = "fixture";
+  process.env.GROQ_API_KEY = "fixture-only";
+  assert.equal(workerEnabled(), false);
+  await requireExecution();
+  delete process.env.GROQ_API_KEY;
+  await assert.rejects(requireExecution(), /API key/);
+});

@@ -1,4 +1,4 @@
-# DEMO · Seguimiento logístico
+# RFC de desarrollo · Seguimiento logístico
 Caso sintético de una flota ficticia; las ubicaciones y rutas no corresponden a personas reales.
 Una aplicación de conductores y un panel de despacho se conectan mediante TLS a una API de seguimiento. La API guarda posiciones sintéticas en PostgreSQL privado y publica actualizaciones por WebSocket autenticado. Sólo la API puede acceder a la base.
 La API comprueba firma y vencimiento de JWT. El rol se obtiene del servidor. Las consultas son parametrizadas y el panel de despacho sólo está disponible para operadores autorizados.

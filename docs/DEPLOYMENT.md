@@ -1,6 +1,6 @@
-# Vercel y Turso: sesiones y archivo disponibles
+# Vercel Workflows, Groq y Turso
 
-El proyecto propio `tm-auto-academic` usa Next.js en Vercel y Turso remoto para usuarios, sesiones, expedientes, etapas, revisiones y conocimiento. No comparte el despliegue original de Cecilia. La inferencia está pausada a pedido del responsable hasta elegir proveedor API; no requiere Ollama ni ejecutar modelos en el LXC.
+El proyecto propio `tm-auto-academic` usa Next.js y Workflow SDK en Vercel, Groq para los agentes y Turso remoto para usuarios, sesiones, expedientes, etapas, revisiones, métricas y conocimiento. No comparte el despliegue original de Cecilia. No requiere Ollama ni ejecutar modelos en el LXC.
 
 ## Variables privadas
 
@@ -8,12 +8,18 @@ El proyecto propio `tm-auto-academic` usa Next.js en Vercel y Turso remoto para 
 | --------------------------- | --------------------------------------------------------------------------- |
 | `DATABASE_URL`              | URL TLS de Turso, configurada en el servidor                                |
 | `DATABASE_AUTH_TOKEN`       | Token privado, nunca `NEXT_PUBLIC_`                                         |
-| `ANALYSIS_ENABLED`          | `false`: rechaza nuevas ejecuciones sin dejar trabajos pendientes           |
+| `ANALYSIS_ENABLED`          | `true`; `false` pausa nuevas ejecuciones sin afectar sesiones               |
+| `EXECUTION_MODE`            | `workflow`; backend durable de Vercel                                       |
 | `WORKER_ENABLED`            | `false`; Vercel nunca inicia el worker persistente                          |
-| `LLM_PROVIDER`, `LLM_MODEL` | Pendientes de elección; no determinan el login                              |
+| `LLM_PROVIDER`, `LLM_MODEL` | `groq`, `openai/gpt-oss-120b`                                               |
+| `GROQ_API_KEY`              | Clave privada del servidor, sensible en Vercel                              |
 | `APP_ORIGIN`                | Omitida en Vercel: se valida el origen de la petición contra el URL servido |
 
-Los adaptadores actuales aceptan Groq/OpenAI por API key y Ollama para desarrollo. Elegir proveedor y modelo compatible, configurar su clave privada y adaptar el ejecutor durable a los límites de Vercel son pasos previos a activar análisis. No basta con poner una clave y habilitar timers dentro de una función serverless.
+El SDK registra handlers internos aislados por Vercel Queues y usa la identidad del despliegue, sin SSH ni servidor del laboratorio. Fluid Compute debe estar activo. Se utiliza `withWorkflow` en Next y `WORKFLOW_SEQUENTIAL_REPLAYS=1`. Ver [backend oficial](https://workflow-sdk.dev/worlds/vercel) e [integración Next](https://workflow-sdk.dev/docs/getting-started/next).
+
+Cada fase de extracción o análisis se ejecuta como paso durable. La confirmación inicia la siguiente fase. La base reclama exclusivamente el ID y token asignados: una respuesta de una ejecución reemplazada no puede finalizar la nueva. El índice de ejecución única evita llamadas simultáneas entre expedientes. La espera por cola usa `sleep` durable; cerrar Chrome no detiene un trabajo enviado.
+
+El pipeline conserva dos intentos por etapa, checkpoints y límites de consumo. El paso que contiene el pipeline no se reintenta automáticamente para evitar duplicar llamadas facturables tras un fallo ambiguo; una interrupción queda visible y se puede reanudar explícitamente. El perfil Groq limita cada llamada a 45 s y cada fase a 240 s; los errores y consumos ausentes no se sustituyen por resultados. Groq utiliza JSON Schema de mejor esfuerzo, validación Zod y reglas de evidencia: [Structured Outputs](https://console.groq.com/docs/structured-outputs).
 
 ## Usuarios y esquema
 
@@ -50,7 +56,7 @@ La verificación comprueba login, cookie, sesión, acceso autenticado, CSRF, rev
 
 ## Datos de demostración y respaldo
 
-`demo/rfcs/` contiene cinco documentos sintéticos de distintos negocios, sin datos personales. `scripts/seed-demos.ts` los agrega una sola vez por hash con una arquitectura de referencia escrita, identificada en pantalla y pendiente de confirmación. No agrega amenazas, tokens ni resultados simulados. Los resultados CPU históricos permanecen identificados con su modelo original; no se mezclan con métricas de un proveedor nuevo.
+`evaluation/development/` contiene tres documentos ficticios para ejecutar el flujo real por API. No son un conjunto reservado ni una prueba ciega. No existe un seed de arquitecturas o resultados. Los casos precargados anteriores se respaldaron antes de retirarlos del historial; las ejecuciones nuevas conservan llamadas, tokens, tiempos, debate y revisiones con su método de evaluación.
 
 `scripts/import-history.ts` importa análisis, etapas y revisiones desde una copia SQLite consistente, únicamente si el destino está vacío. No migra sesiones antiguas.
 

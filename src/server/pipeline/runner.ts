@@ -1,5 +1,6 @@
 import { Annotation, StateGraph, START, END } from "@langchain/langgraph";
 import { z } from "zod";
+import { setTimeout as wait } from "node:timers/promises";
 import {
   ArchitectureSchema,
   ThreatsSchema,
@@ -18,7 +19,14 @@ import {
   hash,
 } from "../domain/rules";
 import { corpusVersion } from "../knowledge/retriever";
-import { invoke, modelName, provider, type Invoke } from "../llm/client";
+import {
+  invoke,
+  modelName,
+  provider,
+  outputBudget,
+  ProviderHttpError,
+  type Invoke,
+} from "../llm/client";
 import { prompts, PROMPT_VERSION } from "./prompts";
 export const fingerprint = () =>
   hash({
@@ -40,7 +48,9 @@ export async function run(
   let calls = a.steps.length;
   let tokens = a.steps.reduce(
     (n, s) =>
-      n + (s.usage?.inputTokens ?? 2000) + (s.usage?.outputTokens ?? 2400),
+      n +
+      (s.usage?.inputTokens ?? 2000) +
+      (s.usage?.outputTokens ?? outputBudget()),
     0,
   );
   const tokenBudget =
@@ -82,13 +92,13 @@ export async function run(
             .length) /
           3,
       );
-      if (provider() === "ollama" && estimatedInput + 2400 > 16384)
+      if (provider() === "ollama" && estimatedInput + outputBudget() > 16384)
         throw new Error(
           "Local model context limit: reduce document/architecture size; input will not be silently truncated.",
         );
       if (
         ++calls > 16 ||
-        tokens + estimatedInput + 2400 > tokenBudget ||
+        tokens + estimatedInput + outputBudget() > tokenBudget ||
         priorDurationMs + Date.now() - started > maxMs
       )
         throw new Error(
@@ -126,12 +136,16 @@ export async function run(
         usage = response.usage;
         rawOutput = response.text;
         tokens +=
-          (usage.inputTokens ?? estimatedInput) + (usage.outputTokens ?? 2400);
+          (usage.inputTokens ?? estimatedInput) +
+          (usage.outputTokens ?? outputBudget());
         const value = schema.parse(JSON.parse(response.text));
         validate(value);
         signal.throwIfAborted();
         const current = await repo.get(a.id);
-        if (current?.status !== "running")
+        if (
+          current?.status !== "running" ||
+          (a.executionToken && current.executionToken !== a.executionToken)
+        )
           throw new Error("Analysis is no longer running.");
         await repo.recordStep(
           a.id,
@@ -146,7 +160,7 @@ export async function run(
         );
         return value;
       } catch (e) {
-        if (!usage) tokens += estimatedInput + 2400;
+        if (!usage) tokens += estimatedInput + outputBudget();
         const reason =
           e instanceof z.ZodError
             ? JSON.stringify(
@@ -177,6 +191,8 @@ export async function run(
           throw new Error(
             `${name}: ${signal.aborted ? "cancelled" : feedback}`,
           );
+        if (e instanceof ProviderHttpError && e.status === 429)
+          await wait(Math.min(e.retryAfterMs, 30000), undefined, { signal });
       }
     }
     throw new Error("Unreachable retry state.");

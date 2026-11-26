@@ -140,30 +140,33 @@ try {
     }
     assert.equal((await call("/api/analyses", cookie)).status, 200);
     assert.equal((await call("/api/experiments", cookie)).status, 200);
+    assert.equal((await call("/api/metrics", cookie)).status, 200);
     const state = await (await call("/api/status", cookie)).json();
-    assert.equal(state.analysisEnabled, false, "Expected paused execution");
-    assert.equal(state.available, false, "Unexpected model executor");
-    assert.equal(
-      (
-        await call(
-          "/api/analyses",
-          cookie,
-          post({ title: "Must not enqueue", content: "fixture" }),
-        )
-      ).status,
-      503,
-    );
-    if (demos[0])
+    assert.equal(typeof state.analysisEnabled, "boolean");
+    if (!state.analysisEnabled) {
+      assert.equal(state.available, false, "Unexpected model executor");
       assert.equal(
         (
           await call(
-            `/api/analyses/${demos[0].id}/confirm`,
+            "/api/analyses",
             cookie,
-            post({ architecture: demos[0].architecture }),
+            post({ title: "Must not enqueue", content: "fixture" }),
           )
         ).status,
         503,
       );
+      if (demos[0])
+        assert.equal(
+          (
+            await call(
+              `/api/analyses/${demos[0].id}/confirm`,
+              cookie,
+              post({ architecture: demos[0].architecture }),
+            )
+          ).status,
+          503,
+        );
+    }
   }
   assert.ok(active[0] !== active[1], "Accounts must have independent sessions");
   const loggedOut = await call("/api/auth/logout", active[0], post({}));
@@ -195,7 +198,7 @@ try {
   assert.deepEqual(
     after.map((r) => [r.id, r.status]),
     before.map((r) => [r.id, r.status]),
-    "Paused requests changed the queue",
+    "Verification changed the analysis state",
   );
   console.log(
     JSON.stringify({
@@ -207,7 +210,7 @@ try {
       schema: "tables + foreign keys + FTS5 + demo evidence valid",
       analyses: before.length,
       syntheticRfcs: demos.length,
-      execution: "paused; no queued work created",
+      execution: "read-only verification; no inference invoked",
     }),
   );
 } finally {

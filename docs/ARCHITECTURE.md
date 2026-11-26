@@ -1,6 +1,6 @@
 # TM Auto académico: diseño implementado
 
-Next.js en Vercel y libSQL/Turso separan documentación, decisiones de los agentes y revisión humana. AgenticTM Pro aporta los roles y las reglas de trazabilidad. Sesión, archivo y revisión están habilitados; las nuevas ejecuciones esperan la elección del proveedor API y de un ejecutor durable, sin Ollama ni inferencia en el LXC. El adaptador SQLite local se conserva para desarrollo.
+Next.js, Vercel Workflows, Groq y libSQL/Turso separan documentación, decisiones de agentes y revisión. AgenticTM Pro aporta los roles y las reglas de trazabilidad. Los agentes se ejecutan por API, sin Ollama ni inferencia en el LXC. SQLite local se conserva para desarrollo.
 
 ```mermaid
 flowchart TD
@@ -46,6 +46,7 @@ A extrae arquitectura igual que las otras estrategias y luego hace una sola gene
 erDiagram
   ANALYSES ||--o{ STEPS : conserva
   ANALYSES ||--o{ REVIEWS : registra
+  ANALYSES ||--o| EXECUTION_LEASES : asigna
   USERS ||--o{ SESSIONS : autentica
   USERS {
     text id PK
@@ -89,13 +90,26 @@ erDiagram
     text id PK
     int last_seen_at
   }
+  EXECUTION_LEASES {
+    text analysis_id PK
+    text token
+    int updated_at
+  }
+  METRICS_SETTINGS {
+    text id PK
+    json payload
+    text updated_by FK
+    datetime updated_at
+  }
 ```
 
 Los componentes, fragmentos y resultados se validan con Zod y se conservan en el agregado Analysis. Las salidas originales de los agentes permanecen en Steps; Reviews añade decisiones y el autor autenticado sin sobrescribirlas. Knowledge FTS5 indexa el corpus con BM25. Se utiliza libSQL con SQL parametrizado en lugar del ORM Drizzle propuesto en el RFC. Vercel exige Turso y rechaza SQLite en su filesystem efímero. El desarrollo admite un archivo SQLite persistente.
 
 Una sentencia UPDATE atómica reclama trabajos y un índice único permite un solo estado running. La cola admite tres trabajos en total entre espera y ejecución. Cada etapa guarda su salida validada con huella de modelo, corpus, prompts, entrada, configuración y versión de arquitectura. Un reinicio del worker transforma running en interrupted; sólo se reanuda bajo orden explícita. Un checkpoint evita repetir una etapa correcta, aunque el proveedor puede haber consumido tokens antes de un fallo de red sin devolver telemetría.
 
-La cancelación actualiza el estado antes de abortar HTTP; la respuesta tardía no puede sobrescribir el estado. Un worker persistente puede observar cancelaciones desde otro proceso mediante polling de estado y publicar heartbeat. Nunca se inicia ese worker en Vercel. Con análisis deshabilitado, crear, confirmar, reanudar o repetir rechaza la petición antes de encolarla; lectura, exportación y revisión siguen funcionando. Una API key por sí sola no transforma el worker de timers en una ejecución durable serverless.
+La cancelación actualiza el estado antes de abortar HTTP. El ejecutor durable comprueba estado y token de concesión; las escrituras de una ejecución reemplazada se rechazan. Vercel Workflows coordina la cola y ejecuta cada fase con el grafo LangGraph existente dentro de un paso Node. Un fallo queda registrado; la reanudación usa checkpoints sin reiniciar presupuestos. El worker de timers no se inicia en Vercel. Con análisis deshabilitado, nuevas ejecuciones se rechazan antes de encolarlas; lectura, exportación y revisión siguen funcionando.
+
+Las métricas agregan todo el registro de etapas, incluidos reintentos. Las últimas etiquetas por hallazgo separan revisión humana de Codex de desarrollo. Los supuestos de impacto se guardan en `metrics_settings`; ver [definiciones](METRICS.md). Las proyecciones no son tiempos humanos cronometrados ni evidencia de calidad equivalente.
 
 ## Conocimiento y evidencia
 

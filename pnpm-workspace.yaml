@@ -2,8 +2,12 @@ packages:
   - .
 allowBuilds:
   esbuild: true
+  '@swc/core': true
+  cbor-extract: false
 minimumReleaseAgeExclude:
   - '@types/node@26.6.11'
   - '@types/react@19.3.3'
 overrides:
   source-map-js: 1.2.2
+  '@vercel/cli-auth>zod': 4.6.7
+  minimatch: 11.0.1
