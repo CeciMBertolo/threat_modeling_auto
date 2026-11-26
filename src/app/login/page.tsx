@@ -88,6 +88,7 @@ export default function Login() {
                 name="password"
                 type="password"
                 autoComplete="current-password"
+                placeholder="Tu contraseña"
                 required
               />
             </label>
