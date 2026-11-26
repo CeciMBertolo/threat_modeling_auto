@@ -9,3 +9,9 @@ out/
 *.log
 .DS_Store
 *.tsbuildinfo
+
+data/
+*.sqlite*
+artifacts/
+.env.*
+!.env.example

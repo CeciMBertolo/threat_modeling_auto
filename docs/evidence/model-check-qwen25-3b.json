@@ -1,0 +1,75 @@
+{
+  "kind": "development model check, not held-out evaluation",
+  "parentAnalysisId": "5870d907-06d1-4474-8b10-84b87330c165",
+  "usage": {
+    "inputTokens": 3365,
+    "outputTokens": 717,
+    "model": "qwen2.5:3b",
+    "provider": "ollama",
+    "durationMs": 359998
+  },
+  "output": {
+    "observations": [
+      {
+        "threatId": "T1",
+        "assessment": "supported",
+        "reasoning": "El atacante puede impersonar a un cliente autenticado para acceder a datos no autorizados. La API verifica la firma JWT pero no se comprueba la propiedad del pedido, lo que permite el ataque.",
+        "proposal": "Implementar validación de propiedad del pedido en la API y agregar un token de propiedad en los JWT.",
+        "evidenceIds": [
+          "D2",
+          "D3",
+          "D4"
+        ]
+      },
+      {
+        "threatId": "T2",
+        "assessment": "supported",
+        "reasoning": "El atacante puede modificar datos de pedido en la API para obtener información no autorizada. La API permite modificar datos de pedido, lo que permite el ataque.",
+        "proposal": "Implementar validación de datos en la API y usar tokens de propiedad en los JWT.",
+        "evidenceIds": [
+          "D2",
+          "D6"
+        ]
+      },
+      {
+        "threatId": "T3",
+        "assessment": "supported",
+        "reasoning": "El atacante puede rechazar un pedido en la API para evitar que se registre en la base de datos. La API no tiene un registro de auditoría, lo que permite el ataque.",
+        "proposal": "Implementar un registro de auditoría en la API y registrar cada solicitud.",
+        "evidenceIds": [
+          "D2",
+          "D6"
+        ]
+      },
+      {
+        "threatId": "T4",
+        "assessment": "supported",
+        "reasoning": "El atacante puede divulgar datos de pedido en la API para obtener información no autorizada. La API no tiene un registro de auditoría, lo que permite el ataque.",
+        "proposal": "Implementar un registro de auditoría en la API y limitar el acceso a los datos.",
+        "evidenceIds": [
+          "D2",
+          "D6"
+        ]
+      },
+      {
+        "threatId": "T5",
+        "assessment": "supported",
+        "reasoning": "El atacante puede atacar la base de datos para limitar el acceso a los datos de pedido. La base de datos no tiene límites de solicitudes, lo que permite el ataque.",
+        "proposal": "Implementar límites de solicitudes en la base de datos y limitar el acceso a los datos.",
+        "evidenceIds": [
+          "D4"
+        ]
+      },
+      {
+        "threatId": "T6",
+        "assessment": "supported",
+        "reasoning": "El atacante puede eleva privilegios en la API para acceder a datos de pedido no autorizados. La API no tiene límites de privilegios, lo que permite el ataque.",
+        "proposal": "Implementar límites de privilegios en la API y limitar el acceso a los datos.",
+        "evidenceIds": [
+          "D5"
+        ]
+      }
+    ],
+    "summary": "El portal de pedidos presenta múltiples riesgos de ataque, incluyendo impersonación, modificación de datos, rechazo de pedidos, divulgación de datos, ataque a la base de datos y elevación de privilegios. Las soluciones propuestas abordan estos riesgos mediante validación de propiedad, registro de auditoría y límites de recursos."
+  }
+}

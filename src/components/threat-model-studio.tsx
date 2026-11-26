@@ -1,159 +1,1212 @@
 "use client";
-
-import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from "react";
-import type { ThreatModelReport } from "@/domain/threat-model/schemas";
-
-const severityLabel = { critical: "Crítica", high: "Alta", medium: "Media", low: "Baja" } as const;
-type Filter = "all" | ThreatModelReport["findings"][number]["severity"];
-type DashboardMetrics = { totalModels: number; totalThreats: number; estimatedAiCostUsd: number; estimatedImpactUsd: number; failed: Array<{ id: string; name: string; createdAt: string }> };
-const emptyDashboard: DashboardMetrics = { totalModels: 0, totalThreats: 0, estimatedAiCostUsd: 0, estimatedImpactUsd: 0, failed: [] };
-
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  Stride,
+  type Analysis,
+  type Architecture,
+  type Threat,
+} from "@/shared/schemas";
+import { ClientError, watchAnalysis } from "@/shared/watch-analysis";
+import { score } from "@/shared/scoring";
+type History = {
+  id: string;
+  title: string;
+  status: string;
+  created_at: string;
+}[];
+const statusLabels: Record<string, string> = {
+  queued: "En cola",
+  running: "En ejecución",
+  awaiting_confirmation: "Revisar arquitectura",
+  completed: "Completado",
+  failed: "Falló",
+  interrupted: "Interrumpido",
+  cancelled: "Cancelado",
+};
+const sample = `# Portal de pedidos\nEl sistema tiene un navegador web, una API Node.js pública y una base PostgreSQL privada.\nLos clientes se autentican con JWT verificado en la API. El navegador envía HTTPS a la API y la API consulta PostgreSQL.\nGET /orders/:id permite a cualquier cliente autenticado consultar un pedido por ID sin comprobar su propietario. Los pedidos contienen nombre, dirección y total.\nPOST /admin/export acepta el rol desde el cuerpo JSON enviado por el cliente y exporta todos los pedidos sin comprobar privilegios en el servidor.\nGET /search concatena el parámetro q en una sentencia SQL ejecutada por la API con una cuenta que puede leer y modificar pedidos.\nNo hay límites de solicitudes en la API. El frontend no se conecta directamente a la base.\nLas exportaciones no quedan registradas en logs. La red privada sólo acepta conexiones PostgreSQL desde la API.\n`;
+const translations: Record<string, string> = {
+  critical: "Crítica",
+  high: "Alta",
+  medium: "Media",
+  low: "Baja",
+  keep: "Conservar",
+  uncertain: "Incierta",
+  reject: "Descartar",
+  supported: "Sustentada",
+  unsupported: "Sin sustento",
+  confirmed: "Confirmada",
+  rejected: "Rechazada",
+  pending: "Pendiente",
+};
+async function api<T>(url: string, options?: RequestInit): Promise<T> {
+  const r = await fetch(url, { cache: "no-store", ...options });
+  const data = await r.json();
+  if (!r.ok) {
+    if (r.status === 401) window.location.assign("/login");
+    throw new ClientError(
+      data.error || "No se pudo completar la operación.",
+      r.status,
+    );
+  }
+  return data as T;
+}
+const post = (value: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(value),
+});
+function sourceLabel(s: string) {
+  return translations[s] || s;
+}
 export default function ThreatModelStudio() {
-  const [report, setReport] = useState<ThreatModelReport | null>(null);
-  const [rfcFile, setRfcFile] = useState<File | null>(null);
-  const rfcInputRef = useRef<HTMLInputElement>(null);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [loading, setLoading] = useState(false);
+  const [history, setHistory] = useState<History>([]);
+  const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [id, setId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [dashboard, setDashboard] = useState<DashboardMetrics>(emptyDashboard);
-  const counts = useMemo(
-    () => report?.findings.reduce((acc, finding) => ({ ...acc, [finding.severity]: acc[finding.severity] + 1 }), { critical: 0, high: 0, medium: 0, low: 0 }) ?? { critical: 0, high: 0, medium: 0, low: 0 },
-    [report],
+  const [busy, setBusy] = useState(false);
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [strategy, setStrategy] = useState<"single" | "stride" | "debate">(
+    "debate",
   );
-  const visible = report ? (filter === "all" ? report.findings : report.findings.filter((item) => item.severity === filter)) : [];
-
-  async function refreshDashboard() {
-    const response = await fetch("/api/dashboard", { cache: "no-store" });
-    if (response.ok) setDashboard(await response.json());
+  const [rounds, setRounds] = useState(1);
+  const [tab, setTab] = useState("findings");
+  const [editor, setEditor] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now());
+  async function refreshHistory() {
+    const data = await api<{ analyses: History }>("/api/analyses");
+    setHistory(data.analyses);
   }
-
-  useEffect(() => { void refreshDashboard(); }, []);
-
-  function selectRfc(file: File | undefined) {
-    if (!file) return;
-    const extension = file.name.toLowerCase().split(".").pop();
-    if (!extension || !["pdf", "md", "markdown"].includes(extension)) {
-      setRfcFile(null);
-      setError("El RFC debe ser un archivo PDF o Markdown (.md / .markdown).");
+  useEffect(() => {
+    void refreshHistory().catch((e) => setError(String(e.message)));
+    const existing = new URLSearchParams(window.location.search).get(
+      "analysis",
+    );
+    if (existing) setId(existing);
+  }, []);
+  const historyPending = history.some((item) =>
+    ["queued", "running"].includes(item.status),
+  );
+  useEffect(() => {
+    if (!historyPending) return;
+    const timer = setInterval(() => {
+      void refreshHistory().catch(() => {});
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [historyPending]);
+  useEffect(() => {
+    if (!id) {
+      setAnalysis(null);
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setRfcFile(null);
-      setError("El RFC supera el límite de 5 MB.");
-      return;
-    }
-    setRfcFile(file);
+    const reconnecting = "Se perdió la conexión. Reintentando automáticamente…";
+    return watchAnalysis({
+      read: () => api<Analysis>(`/api/analyses/${id}`),
+      onValue: (data) => {
+        setAnalysis(data);
+        setError((value) => (value === reconnecting ? "" : value));
+        if (!["queued", "running"].includes(data.status))
+          void refreshHistory().catch(() => {});
+      },
+      onError: (e, retrying) =>
+        setError(
+          retrying
+            ? reconnecting
+            : e instanceof Error
+              ? e.message
+              : "No se pudo cargar el análisis.",
+        ),
+    });
+  }, [id, busy]);
+  useEffect(() => {
+    if (analysis?.status !== "running") return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [analysis?.status]);
+  useEffect(() => {
+    if (selected)
+      document
+        .getElementById("finding-detail")
+        ?.scrollIntoView({ block: "start", behavior: "auto" });
+  }, [selected]);
+  function open(value: string | null) {
+    if (value !== id) setAnalysis(null);
+    setId(value);
+    setSelected(null);
+    setEditor(null);
     setError("");
+    setTab("findings");
+    window.history.replaceState(null, "", value ? `?analysis=${value}` : "/");
   }
-
-  function dropRfc(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    selectRfc(event.dataTransfer.files[0]);
-  }
-
-  function removeRfc() {
-    setRfcFile(null);
+  async function action(name: string, value: unknown = {}) {
+    if (!id) return;
+    setBusy(true);
     setError("");
-    if (rfcInputRef.current) rfcInputRef.current.value = "";
-  }
-
-  async function analyze(event: FormEvent) {
-    event.preventDefault();
-    if (!rfcFile) {
-      setError("Adjuntá un RFC válido antes de iniciar el análisis.");
-      return;
-    }
-    setLoading(true);
-    setError("");
-    const payload = new FormData();
-    payload.append("rfc", rfcFile);
     try {
-      const response = await fetch("/api/threat-models", { method: "POST", body: payload });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      setReport(data);
-      setFilter("all");
-      await refreshDashboard();
-    } catch (issue) {
-      setError(issue instanceof Error ? issue.message : "No fue posible analizar el sistema.");
+      await api(`/api/analyses/${id}/${name}`, post(value));
+      setAnalysis(await api<Analysis>(`/api/analyses/${id}`));
+      await refreshHistory();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
-
-  async function archiveFailed(id: string) {
-    const response = await fetch(`/api/threat-models/${id}/archive`, { method: "POST" });
-    if (!response.ok) {
-      const data = await response.json();
-      setError(data.error ?? "No fue posible archivar el análisis.");
-      return;
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      let options: RequestInit;
+      if (file) {
+        const form = new FormData();
+        form.set("rfc", file);
+        form.set("strategy", strategy);
+        form.set("rounds", String(rounds));
+        options = { method: "POST", body: form };
+      } else options = post({ title, content, config: { strategy, rounds } });
+      const value = await api<{ id: string }>("/api/analyses", options);
+      open(value.id);
+      await refreshHistory();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setBusy(false);
     }
-    await refreshDashboard();
   }
-
-  return <main className="app-shell">
-    <header className="topbar">
-      <a className="brand" href="#top" aria-label="Threat Modeling Auto, inicio"><span className="brand-mark">T</span><span>Threat Modeling <b>Auto</b></span></a>
-      <div className="top-actions"><span className="status-pill"><i /> Motor listo</span>{report && <button className="ghost-button" onClick={() => window.print()}>Exportar reporte</button>}</div>
-    </header>
-    <section className="workspace" id="top">
-      <aside className="input-panel">
-        <div className="eyebrow"><span>01</span> RFC del sistema</div>
-        <h1>Subí la arquitectura.<br /><em>Detectamos las grietas.</em></h1>
-        <p className="lede">El RFC es la única entrada. Inferimos el contexto técnico y ejecutamos una revisión adversarial Red Team / Blue Team.</p>
-        <form onSubmit={analyze}>
-          <div className={`rfc-upload rfc-upload-large ${rfcFile ? "ready" : ""}`} onDragOver={(event) => event.preventDefault()} onDrop={dropRfc}>
-            <input ref={rfcInputRef} id="rfc-file" className="file-input" type="file" accept=".pdf,.md,.markdown,application/pdf,text/markdown,text/plain" onChange={(event) => selectRfc(event.target.files?.[0])} />
-            <label htmlFor="rfc-file" className="upload-label">
-              <span className="upload-icon" aria-hidden="true">↑</span>
-              <span><b>{rfcFile ? rfcFile.name : "Arrastrá o seleccioná el RFC"}</b><small>{rfcFile ? `${(rfcFile.size / 1024).toFixed(0)} KB · listo para analizar` : "PDF o Markdown · máximo 5 MB"}</small></span>
-              <span className="required-chip">{rfcFile ? "Validado" : "Requerido"}</span>
-            </label>
-            {rfcFile && <button type="button" className="remove-file" onClick={removeRfc} aria-label="Quitar RFC">Quitar</button>}
-          </div>
-          <div className="analysis-steps" aria-label="Proceso de análisis"><span><b>1</b> Extraer contexto</span><span><b>2</b> Atacar supuestos</span><span><b>3</b> Validar controles</span></div>
-          {error && <p className="error" role="alert">{error}</p>}
-          <button className="analyze-button" disabled={loading || !rfcFile}>{loading ? <><span className="spinner" />Modelando amenazas…</> : !rfcFile ? <>Adjuntá un RFC para continuar</> : <>Ejecutar análisis <span>↗</span></>}</button>
-          <p className="mode-note">El archivo se procesa en el servidor. Las credenciales nunca llegan al navegador.</p>
-        </form>
-        <section className="portfolio-dashboard" aria-label="Salud de riesgo acumulada">
-          <div className="dashboard-title"><div><span>Portafolio</span><h2>Salud de riesgo</h2></div><small>Estimaciones acumuladas</small></div>
-          <div className="dashboard-grid">
-            <div><strong>{dashboard.totalModels}</strong><span>Modelos realizados</span></div>
-            <div><strong>{dashboard.totalThreats}</strong><span>Amenazas detectadas</span></div>
-            <div><strong>US$ {dashboard.estimatedAiCostUsd.toFixed(3)}</strong><span>Costo IA aproximado</span></div>
-            <div><strong>US$ {Math.round(dashboard.estimatedImpactUsd).toLocaleString("es-AR")}</strong><span>Impacto expuesto estimado</span></div>
-          </div>
-          {dashboard.failed.length > 0 && <div className="failed-runs"><b>Análisis fallidos</b>{dashboard.failed.map((item) => <div key={item.id}><span><strong>{item.name}</strong><small>{new Date(item.createdAt).toLocaleDateString("es-AR")}</small></span><button type="button" onClick={() => void archiveFailed(item.id)}>Archivar</button></div>)}</div>}
-          <p className="economics-note">Costo basado en tokens estimados y tarifa del modelo configurado. Impacto basado en severidad, probabilidad e impacto; no reemplaza una evaluación financiera.</p>
-        </section>
+  async function rerun() {
+    if (!id) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{ id: string }>(
+        `/api/analyses/${id}/rerun`,
+        post({ strategy, rounds }),
+      );
+      open(result.id);
+      await refreshHistory();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo repetir.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const active = analysis && ["queued", "running"].includes(analysis.status);
+  const used =
+    analysis?.steps.reduce(
+      (sum, s) =>
+        sum + (s.usage?.inputTokens || 0) + (s.usage?.outputTokens || 0),
+      0,
+    ) || 0;
+  const finding =
+    analysis?.threats.find((t) => t.id === selected) || analysis?.threats[0];
+  const latestReviews = new Map(analysis?.reviews.map((r) => [r.threatId, r]));
+  const reviewed = [...latestReviews.values()].filter(
+    (r) => r.decision !== "pending",
+  ).length;
+  return (
+    <div className="studio">
+      <aside className="sidebar">
+        <a
+          className="brand"
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            open(null);
+          }}
+        >
+          <span className="brand-symbol">tm</span>
+          <span>
+            THREAT MODELING<b>AUTO / ACADEMIC</b>
+          </span>
+        </a>
+        <button className="new-button" onClick={() => open(null)}>
+          ＋ Nuevo análisis
+        </button>
+        <div className="sidebar-label">ESPACIO DE TRABAJO</div>
+        <nav className="history" aria-label="Análisis guardados">
+          {!history.length && (
+            <p className="muted">Tus análisis aparecerán acá.</p>
+          )}
+          {history.map((item) => (
+            <button
+              key={item.id}
+              className={id === item.id ? "selected" : ""}
+              onClick={() => open(item.id)}
+            >
+              <span>{item.title}</span>
+              <small>{statusLabels[item.status] || item.status}</small>
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-footer">
+          <span>BLABS.</span>
+          <p>
+            Investigación aplicada.
+            <br />
+            Decisiones humanas.
+          </p>
+          <button
+            className="text-button"
+            onClick={async () => {
+              await api("/api/auth/logout", { method: "POST" });
+              window.location.assign("/login");
+            }}
+          >
+            Cerrar sesión
+          </button>
+        </div>
       </aside>
-      <section className={`report-panel ${report ? "" : "report-panel-empty"}`} aria-live="polite">
-        {!report ? <div className="report-empty">
-          <div className="empty-orbit"><span>T</span></div>
-          <div className="eyebrow"><span>02</span> Informe priorizado</div>
-          <h2>El análisis aparecerá acá</h2>
-          <p>Adjuntá un RFC para obtener amenazas STRIDE, rutas de ataque, mitigaciones y riesgo residual priorizado.</p>
-          <div className="empty-tags"><span>STRIDE</span><span>OWASP</span><span>Red Team</span><span>Blue Team</span></div>
-        </div> : <>
-          <div className="report-head">
-            <div><div className="eyebrow"><span>02</span> Informe priorizado</div><h2>{report.system.name}</h2></div>
-            <div className={`score-ring ${report.posture}`}><strong>{report.score}</strong><span>/ 100</span></div>
+      <main className="main">
+        <header className="workspace-header">
+          <div>
+            <span className="eyebrow">LABORATORIO DE SEGURIDAD</span>
+            <span className="workspace-name">
+              De la arquitectura a una decisión.
+            </span>
           </div>
-          <div className="summary-card"><span className="pulse-dot" /><div><b>Postura {report.posture === "critical" ? "crítica" : report.posture === "elevated" ? "elevada" : report.posture === "controlled" ? "controlada" : "moderada"}</b><p>{report.summary}</p></div></div>
-          <div className="metrics">{(["critical", "high", "medium", "low"] as const).map((key) => <button key={key} className={filter === key ? "active" : ""} onClick={() => setFilter(filter === key ? "all" : key)}><span className={`severity-dot ${key}`} /><strong>{counts[key]}</strong><small>{severityLabel[key]}</small></button>)}</div>
-          <div className="report-meta"><span>{report.findings.length} hallazgos</span><span>STRIDE + OWASP</span><span>{new Date(report.createdAt).toLocaleDateString("es-AR")}</span></div>
-          <div className="findings">{visible.map((finding, index) => <article className="finding" key={finding.id}>
-            <div className="finding-index">{String(index + 1).padStart(2, "0")}</div>
-            <div className="finding-body">
-              <div className="finding-title"><div><span className={`badge ${finding.severity}`}>{severityLabel[finding.severity]}</span><span className="stride">{finding.category}</span></div><b>Riesgo {finding.likelihood * finding.impact}/25</b></div>
-              <h3>{finding.title}</h3><p>{finding.description}</p>
-              <details><summary>Ver ruta de ataque y controles <span>＋</span></summary><div className="detail-grid"><div><h4>Ruta de ataque</h4><ol>{finding.attackPath.map((step) => <li key={step}>{step}</li>)}</ol></div><div><h4>Mitigaciones</h4><ul>{finding.mitigations.map((item) => <li key={item}>{item}</li>)}</ul><div className="control-list">{finding.controls.map((control) => <span key={control}>{control}</span>)}</div></div></div></details>
+          <span className="edition">
+            PoC académica <span>/ v0.2</span>
+          </span>
+        </header>
+        {error && (
+          <div className="error banner" role="alert">
+            {error}
+            <button className="text-button" onClick={() => setError("")}>
+              Cerrar
+            </button>
+          </div>
+        )}
+        {!id ? (
+          <>
+            <section className="intro">
+              <span className="eyebrow accent">
+                ENTENDER. CUESTIONAR. FUNDAMENTAR.
+              </span>
+              <h1>
+                Un modelo de amenazas.
+                <br />
+                <em>Cada riesgo, con su evidencia.</em>
+              </h1>
+              <p>
+                Compartí una arquitectura. Revisá lo que entendieron los agentes
+                y debatí cada riesgo con evidencia a la vista.
+              </p>
+            </section>
+            <div className="create-grid">
+              <section className="panel create-panel">
+                <div className="section-heading">
+                  <div>
+                    <span className="eyebrow">PUNTO DE PARTIDA</span>
+                    <h2>¿Qué estamos construyendo?</h2>
+                  </div>
+                  <span className="tag">Entrada privada</span>
+                </div>
+                <form onSubmit={create}>
+                  <label>
+                    Nombre del análisis
+                    <input
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      required={!file}
+                      maxLength={120}
+                      placeholder="Ej. Portal de pedidos"
+                    />
+                  </label>
+                  <label>
+                    Descripción de arquitectura
+                    <textarea
+                      className="document-input"
+                      value={content}
+                      onChange={(e) => {
+                        setContent(e.target.value);
+                        setFile(null);
+                      }}
+                      required={!file}
+                      minLength={80}
+                      maxLength={30000}
+                      placeholder="Describí componentes, actores, datos, autenticación, flujos y controles conocidos…"
+                    />
+                  </label>
+                  <div className="input-tools">
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => {
+                        setTitle("Portal de pedidos");
+                        setContent(sample);
+                        setFile(null);
+                      }}
+                    >
+                      Cargar ejemplo sintético
+                    </button>
+                    <span>{content.length.toLocaleString()} / 30.000</span>
+                  </div>
+                  <label className="file-upload">
+                    O adjuntá un RFC: PDF o Markdown
+                    <input
+                      type="file"
+                      accept=".pdf,.md,.markdown"
+                      onChange={(e) => setFile(e.target.files?.[0] || null)}
+                    />
+                    <small>
+                      {file
+                        ? file.name
+                        : "Máximo 5 MB · PDF con texto, hasta 10 páginas · sin OCR"}
+                    </small>
+                  </label>
+                  <div className="settings">
+                    <label>
+                      Estrategia
+                      <select
+                        value={strategy}
+                        onChange={(e) =>
+                          setStrategy(e.target.value as typeof strategy)
+                        }
+                      >
+                        <option value="single">A · Una generación</option>
+                        <option value="stride">B · STRIDE + síntesis</option>
+                        <option value="debate">
+                          C · STRIDE + debate + síntesis
+                        </option>
+                      </select>
+                    </label>
+                    {strategy === "debate" && (
+                      <label>
+                        Debate
+                        <select
+                          value={rounds}
+                          onChange={(e) => setRounds(Number(e.target.value))}
+                        >
+                          <option value={1}>1 ronda Red / Blue</option>
+                          <option value={2}>2 rondas Red / Blue</option>
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                  <button className="primary" disabled={busy}>
+                    {busy ? "Guardando…" : "Extraer arquitectura"}
+                  </button>
+                  <p className="helper">
+                    Primero vas a confirmar la arquitectura. El análisis no
+                    comienza sin tu revisión.
+                  </p>
+                </form>
+              </section>
+              <aside className="method-panel">
+                <span className="eyebrow">EL MÉTODO</span>
+                <h2>
+                  Cinco roles.
+                  <br />
+                  Una decisión tuya.
+                </h2>
+                <ol className="method-list">
+                  <li>
+                    <b>Architecture Parser</b>
+                    <span>Identifica el sistema y sus vacíos.</span>
+                  </li>
+                  <li>
+                    <b>STRIDE Analyst</b>
+                    <span>Plantea escenarios de amenaza.</span>
+                  </li>
+                  <li>
+                    <b>Red Team / Blue Team</b>
+                    <span>Discuten plausibilidad y controles.</span>
+                  </li>
+                  <li>
+                    <b>Synthesis</b>
+                    <span>Conserva razones y desacuerdos.</span>
+                  </li>
+                  <li>
+                    <b>Revisión humana</b>
+                    <span>Confirmás, corregís o rechazás.</span>
+                  </li>
+                </ol>
+                <div className="knowledge-note">
+                  <b>Conocimiento recuperado, no inventado.</b>
+                  <p>OWASP · NIST · Microsoft STRIDE</p>
+                  <small>
+                    Corpus curado y versionado. Cada fuente y fragmento quedan
+                    en el reporte.
+                  </small>
+                </div>
+              </aside>
             </div>
-          </article>)}</div>
-          <footer className="report-footer"><div><span className="brand-mark small">T</span><p><b>Revisión Blue Team completada</b><br />Hallazgos deduplicados y riesgo residual estimado.</p></div><button className="print-button" onClick={() => window.print()}>Imprimir / PDF</button></footer>
-        </>}
-      </section>
-    </section>
-  </main>;
+          </>
+        ) : !analysis ? (
+          <div className="panel loading" role="status">
+            Cargando análisis…
+          </div>
+        ) : (
+          <>
+            <section className="analysis-title">
+              <div>
+                <span className="eyebrow">
+                  ANÁLISIS GUARDADO · {analysis.config.strategy.toUpperCase()}
+                </span>
+                <h1>{analysis.title}</h1>
+                <p>
+                  {new Date(analysis.createdAt).toLocaleString("es-UY")} ·
+                  Arquitectura v{analysis.architectureVersion}
+                </p>
+              </div>
+              <span className={`state ${analysis.status}`}>
+                {statusLabels[analysis.status]}
+              </span>
+            </section>
+            {analysis.parentId && (
+              <p className="helper">
+                Arquitectura reutilizada del{" "}
+                <a href={`/?analysis=${analysis.parentId}`}>
+                  análisis original
+                </a>
+                . Los agentes de esta ejecución se procesan nuevamente.
+              </p>
+            )}
+            <div className="run-toolbar">
+              <span>
+                {analysis.steps.length} intentos registrados ·{" "}
+                {used.toLocaleString()} tokens informados
+              </span>
+              <div>
+                {active && (
+                  <button
+                    disabled={busy}
+                    className="danger-button"
+                    onClick={() => void action("cancel")}
+                  >
+                    Detener ejecución
+                  </button>
+                )}
+                {["failed", "interrupted", "cancelled"].includes(
+                  analysis.status,
+                ) && (
+                  <button disabled={busy} onClick={() => void action("resume")}>
+                    Reanudar desde checkpoints
+                  </button>
+                )}
+                <a
+                  className="button secondary"
+                  href={`/api/analyses/${id}/export?format=json`}
+                >
+                  JSON
+                </a>
+                <a
+                  className="button secondary"
+                  href={`/api/analyses/${id}/export`}
+                >
+                  Markdown
+                </a>
+              </div>
+            </div>
+            {analysis.error && (
+              <p className="error" role="alert">
+                {analysis.error}
+              </p>
+            )}
+            {(active ||
+              analysis.status === "failed" ||
+              analysis.status === "interrupted") && (
+              <section className="panel progress-panel">
+                <div className="section-heading">
+                  <h2>
+                    {analysis.status === "queued"
+                      ? "Esperando turno en el modelo"
+                      : active
+                        ? "Los agentes están trabajando"
+                        : "Ejecución detenida"}
+                  </h2>
+                  <span className="tag">Progreso real por etapa</span>
+                </div>
+                <p className="muted">
+                  El modelo local puede tardar varios minutos. Podés cerrar esta
+                  pestaña: el trabajo sigue en el servidor.
+                </p>
+                <div className="step-list">
+                  {!analysis.steps.length && (
+                    <span>
+                      {analysis.phase === "extract"
+                        ? "Preparando Architecture Parser…"
+                        : "Preparando STRIDE Analyst…"}
+                    </span>
+                  )}
+                  {analysis.steps.map((s, i) => (
+                    <div
+                      className={`step ${s.status}`}
+                      key={`${s.name}-${s.attempt}`}
+                    >
+                      <span className="step-indicator">
+                        {s.status === "completed"
+                          ? "✓"
+                          : s.status === "running"
+                            ? "◌"
+                            : "!"}
+                      </span>
+                      <div>
+                        <b>{s.name}</b>
+                        <small>
+                          Intento {s.attempt} ·{" "}
+                          {s.status === "running"
+                            ? Math.max(
+                                0,
+                                Math.floor(
+                                  (now - new Date(s.startedAt).getTime()) /
+                                    1000,
+                                ),
+                              )
+                            : Math.round(s.durationMs / 1000)}{" "}
+                          s
+                        </small>
+                        {s.error && <small className="error">{s.error}</small>}
+                      </div>
+                      <span className="step-order">{i + 1}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+            {analysis.architecture && (
+              <details
+                className="panel architecture-panel"
+                open={analysis.status === "awaiting_confirmation"}
+              >
+                <summary className="architecture-summary">
+                  {analysis.status === "awaiting_confirmation"
+                    ? "Revisar arquitectura extraída"
+                    : `Arquitectura confirmada · ${analysis.architecture.components.length} componentes`}
+                </summary>
+                <div className="section-heading">
+                  <div>
+                    <span className="eyebrow">
+                      ARQUITECTURA{" "}
+                      {analysis.architectureVersion
+                        ? "CONFIRMADA"
+                        : "POR CONFIRMAR"}
+                    </span>
+                    <h2>Esto entendimos del sistema.</h2>
+                  </div>
+                  {analysis.status === "awaiting_confirmation" && (
+                    <button
+                      className="secondary"
+                      onClick={() =>
+                        setEditor(
+                          editor === null
+                            ? JSON.stringify(analysis.architecture, null, 2)
+                            : null,
+                        )
+                      }
+                    >
+                      {editor === null
+                        ? "Corregir arquitectura"
+                        : "Cerrar editor"}
+                    </button>
+                  )}
+                </div>
+                <p>{analysis.architecture.summary}</p>
+                <div className="components-grid">
+                  {analysis.architecture.components.map((c) => (
+                    <div className="component" key={c.id}>
+                      <span>{c.id}</span>
+                      <b>{c.name}</b>
+                      <p>{c.description}</p>
+                      <small>Evidencia {c.evidenceIds.join(", ")}</small>
+                    </div>
+                  ))}
+                </div>
+                <details>
+                  <summary>
+                    Actores, activos, flujos, límites y controles
+                  </summary>
+                  <ArchitectureDetails architecture={analysis.architecture} />
+                </details>
+                {(analysis.architecture.questions.length > 0 ||
+                  analysis.architecture.assumptions.length > 0) && (
+                  <div className="assumptions">
+                    <b>Incertidumbre que hay que resolver</b>
+                    <ul>
+                      {[
+                        ...analysis.architecture.questions,
+                        ...analysis.architecture.assumptions,
+                      ].map((q, i) => (
+                        <li key={i}>{q}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {editor !== null &&
+                  analysis.status === "awaiting_confirmation" && (
+                    <label>
+                      Arquitectura estructurada editable
+                      <textarea
+                        className="json-editor"
+                        value={editor}
+                        onChange={(e) => setEditor(e.target.value)}
+                        spellCheck={false}
+                      />
+                      <small>
+                        Conservá IDs válidos y referencias D del documento.
+                      </small>
+                    </label>
+                  )}
+                {analysis.status === "awaiting_confirmation" && (
+                  <div className="confirm-row">
+                    <p>
+                      Confirmá que representa tu sistema antes de analizar
+                      riesgos.
+                    </p>
+                    <button
+                      className="primary"
+                      disabled={busy}
+                      onClick={() => {
+                        try {
+                          void action("confirm", {
+                            architecture:
+                              editor !== null
+                                ? JSON.parse(editor)
+                                : analysis.architecture,
+                          });
+                        } catch {
+                          setError("El JSON de arquitectura no es válido.");
+                        }
+                      }}
+                    >
+                      Confirmar y analizar
+                    </button>
+                  </div>
+                )}
+              </details>
+            )}
+            {analysis.status === "completed" && (
+              <>
+                <div className="result-summary">
+                  <div>
+                    <strong>{analysis.threats.length}</strong>
+                    <span>Candidatas, incluidas las descartadas</span>
+                  </div>
+                  <div>
+                    <strong>{analysis.debates.length}</strong>
+                    <span>Rondas de debate completadas</span>
+                  </div>
+                  <div>
+                    <strong>
+                      {reviewed}/{analysis.threats.length}
+                    </strong>
+                    <span>Con revisión humana registrada</span>
+                  </div>
+                </div>
+                <p className="report-notice">
+                  Borrador asistido por IA. DREAD es provisional. Los roles
+                  comparten modelo y pueden compartir sesgos.
+                </p>
+                <nav className="result-tabs" aria-label="Secciones del reporte">
+                  {[
+                    ["findings", "Hallazgos"],
+                    ["debate", "Debate"],
+                    ["sources", "Evidencia y fuentes"],
+                    ["metrics", "Métricas"],
+                  ].map(([key, label]) => (
+                    <button
+                      key={key}
+                      className={tab === key ? "active" : ""}
+                      onClick={() => setTab(key)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </nav>
+                {tab === "findings" && (
+                  <div className="findings-grid">
+                    <div className="threat-list">
+                      {analysis.threats.map((t) => (
+                        <button
+                          className={finding?.id === t.id ? "selected" : ""}
+                          key={t.id}
+                          onClick={() => {
+                            if (selected === t.id)
+                              document
+                                .getElementById("finding-detail")
+                                ?.scrollIntoView({
+                                  block: "start",
+                                  behavior: "auto",
+                                });
+                            else setSelected(t.id);
+                          }}
+                        >
+                          <span className={`priority ${score(t).priority}`}>
+                            {sourceLabel(score(t).priority)} · {score(t).total}
+                            /10
+                          </span>
+                          <b>
+                            {[...analysis.reviews]
+                              .reverse()
+                              .find((r) => r.threatId === t.id)?.title ||
+                              t.title}
+                          </b>
+                          <small>
+                            {[...analysis.reviews]
+                              .reverse()
+                              .find((r) => r.threatId === t.id)?.category ||
+                              t.category}{" "}
+                            · {t.id}
+                          </small>
+                          <span className="decision-label">
+                            Síntesis:{" "}
+                            {sourceLabel(
+                              analysis.synthesis?.decisions.find(
+                                (d) => d.threatId === t.id,
+                              )?.decision || "pending",
+                            )}
+                          </span>
+                          <span className="decision-label">
+                            Revisión:{" "}
+                            {sourceLabel(
+                              latestReviews.get(t.id)?.decision || "pending",
+                            )}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                    {finding ? (
+                      <Finding
+                        key={finding.id}
+                        analysis={analysis}
+                        threat={finding}
+                        busy={busy}
+                        review={(value) => void action("review", value)}
+                      />
+                    ) : (
+                      <div className="panel">
+                        <h2>No se propusieron amenazas.</h2>
+                        <p>
+                          Esto no demuestra ausencia de riesgo. Revisá la
+                          arquitectura, preguntas pendientes y limitaciones del
+                          modelo.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {tab === "debate" && (
+                  <section className="panel">
+                    <span className="eyebrow">RAZONAMIENTO AUDITABLE</span>
+                    <h2>El desacuerdo también es un resultado.</h2>
+                    {!analysis.debates.length && (
+                      <p>
+                        La estrategia seleccionada no ejecutó debate, o no hubo
+                        amenazas candidatas.
+                      </p>
+                    )}
+                    {analysis.debates.map((round) => (
+                      <div key={round.round} className="debate-round">
+                        <h3>Ronda {round.round}</h3>
+                        <div className="debate-grid">
+                          {(["red", "blue"] as const).map((team) => (
+                            <div className={`team ${team}`} key={team}>
+                              <span className="eyebrow">
+                                {team.toUpperCase()} TEAM
+                              </span>
+                              <p>{round[team].summary}</p>
+                              {round[team].observations.map((o) => (
+                                <article key={o.threatId}>
+                                  <b>
+                                    {o.threatId} · {sourceLabel(o.assessment)}
+                                  </b>
+                                  <p>{o.reasoning}</p>
+                                  <small>
+                                    {o.proposal} · Evidencia{" "}
+                                    {o.evidenceIds.join(", ") || "no citada"}
+                                  </small>
+                                </article>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                    <h3>Síntesis final</h3>
+                    <p>{analysis.synthesis?.summary}</p>
+                  </section>
+                )}
+                {tab === "sources" && (
+                  <section className="panel">
+                    <h2>Separar evidencia de conocimiento.</h2>
+                    <p className="muted">
+                      El documento describe el sistema. Las fuentes orientan el
+                      análisis y los controles; no prueban que exista una
+                      vulnerabilidad.
+                    </p>
+                    <h3>Corpus recuperado · FTS5 / BM25</h3>
+                    {!analysis.knowledge.length && (
+                      <p>
+                        No se encontraron coincidencias pertinentes. No se
+                        agregaron referencias por defecto.
+                      </p>
+                    )}
+                    {analysis.knowledge.map((k) => (
+                      <article className="source-card" key={k.id}>
+                        <span className="tag">{k.id}</span>
+                        <h3>
+                          <a href={k.url} target="_blank" rel="noreferrer">
+                            {k.title}
+                          </a>
+                        </h3>
+                        <p>{k.text}</p>
+                        <small>
+                          {k.section} · {k.version} · consulta {k.retrievedAt}
+                        </small>
+                        <details>
+                          <summary>Procedencia y huella</summary>
+                          <p>{k.license}</p>
+                          <code>{k.hash}</code>
+                        </details>
+                      </article>
+                    ))}
+                    <h3>Documento normalizado</h3>
+                    {analysis.chunks.map((c) => (
+                      <div className="evidence" key={c.id}>
+                        <b>{c.id}</b>
+                        <p>{c.text}</p>
+                      </div>
+                    ))}
+                  </section>
+                )}
+                {tab === "metrics" && (
+                  <section className="panel">
+                    <h2>Consumo medido. Supuestos explícitos.</h2>
+                    <p className="muted">
+                      Tokens informados por el proveedor. Un dato ausente se
+                      muestra como desconocido. El modelo local no factura API;
+                      el costo eléctrico y de hardware no está medido.
+                    </p>
+                    <div className="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Etapa</th>
+                            <th>Intento</th>
+                            <th>Estado</th>
+                            <th>Tiempo</th>
+                            <th>Entrada</th>
+                            <th>Salida</th>
+                            <th>Modelo</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {analysis.steps.map((s) => (
+                            <tr key={`${s.name}-${s.attempt}`}>
+                              <td>{s.name}</td>
+                              <td>{s.attempt}</td>
+                              <td>{s.status}</td>
+                              <td>{(s.durationMs / 1000).toFixed(1)} s</td>
+                              <td>{s.usage?.inputTokens ?? "Desconocido"}</td>
+                              <td>{s.usage?.outputTokens ?? "Desconocido"}</td>
+                              <td>{s.usage?.model ?? "Sin respuesta"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <h3>Reproducibilidad</h3>
+                    <p className="helper">
+                      SHA-256 de entrada: <code>{analysis.documentHash}</code>
+                    </p>
+                    <p className="helper">
+                      Configuración, prompts y corpus:{" "}
+                      <code>{analysis.fingerprint}</code>
+                    </p>
+                    <p>
+                      La reproducibilidad conserva entradas y trazas.
+                      Temperatura cero no garantiza salidas idénticas ni mejora
+                      de precisión.
+                    </p>
+                  </section>
+                )}
+              </>
+            )}
+            {!active && analysis.architectureVersion > 0 && (
+              <section className="panel rerun-panel">
+                <div className="section-heading">
+                  <div>
+                    <span className="eyebrow">COMPARACIÓN REPRODUCIBLE</span>
+                    <h2>Repetir con la misma arquitectura.</h2>
+                  </div>
+                </div>
+                <p className="muted">
+                  Conserva documento y arquitectura confirmada. Crea otra
+                  ejecución y vuelve a consultar el corpus actual; no copia
+                  amenazas ni revisiones.
+                </p>
+                <div className="settings">
+                  <label>
+                    Estrategia de comparación
+                    <select
+                      value={strategy}
+                      onChange={(e) =>
+                        setStrategy(e.target.value as typeof strategy)
+                      }
+                    >
+                      <option value="single">A · Una generación</option>
+                      <option value="stride">B · STRIDE + síntesis</option>
+                      <option value="debate">
+                        C · STRIDE + debate + síntesis
+                      </option>
+                    </select>
+                  </label>
+                  {strategy === "debate" && (
+                    <label>
+                      Rondas de comparación
+                      <select
+                        value={rounds}
+                        onChange={(e) => setRounds(Number(e.target.value))}
+                      >
+                        <option value={1}>1 ronda</option>
+                        <option value={2}>2 rondas</option>
+                      </select>
+                    </label>
+                  )}
+                </div>
+                <button
+                  className="secondary"
+                  onClick={() => void rerun()}
+                  disabled={busy}
+                >
+                  Crear otra ejecución
+                </button>
+              </section>
+            )}
+            <div className="delete-row">
+              {!active && (
+                <button
+                  className="text-button"
+                  onClick={async () => {
+                    if (
+                      !window.confirm(
+                        "¿Eliminar este análisis, sus fragmentos y revisiones?",
+                      )
+                    )
+                      return;
+                    try {
+                      await api(`/api/analyses/${id}`, { method: "DELETE" });
+                      open(null);
+                      await refreshHistory();
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : "Error");
+                    }
+                  }}
+                >
+                  Eliminar análisis y datos
+                </button>
+              )}
+            </div>
+          </>
+        )}
+        <footer className="main-footer">
+          <span>BLABS. / AGENTIC TM</span>
+          <span>Asistencia, evidencia y criterio humano.</span>
+        </footer>
+      </main>
+    </div>
+  );
+}
+function ArchitectureDetails({
+  architecture: a,
+}: {
+  architecture: Architecture;
+}) {
+  return (
+    <div className="architecture-detail">
+      {[
+        ["Actores", a.actors],
+        ["Activos", a.assets],
+        ["Límites de confianza", a.trustBoundaries],
+        ["Controles documentados", a.controls],
+      ].map(([label, entities]) => (
+        <div key={label as string}>
+          <h3>{label as string}</h3>
+          {(entities as Architecture["actors"]).map((e) => (
+            <p key={e.id}>
+              <b>
+                {e.id} · {e.name}
+              </b>{" "}
+              — {e.description} <small>({e.evidenceIds.join(", ")})</small>
+            </p>
+          ))}
+        </div>
+      ))}
+      <div>
+        <h3>Flujos</h3>
+        {a.flows.map((f) => (
+          <p key={f.id}>
+            <b>
+              {f.from} → {f.to}
+            </b>
+            : {f.data} <small>({f.evidenceIds.join(", ")})</small>
+          </p>
+        ))}
+      </div>
+    </div>
+  );
+}
+function Finding({
+  analysis: a,
+  threat: t,
+  busy,
+  review,
+}: {
+  analysis: Analysis;
+  threat: Threat;
+  busy: boolean;
+  review: (v: unknown) => void;
+}) {
+  const current = [...a.reviews].reverse().find((r) => r.threatId === t.id);
+  const synthesis = a.synthesis?.decisions.find((d) => d.threatId === t.id);
+  const [reason, setReason] = useState(current?.reason || "");
+  const [mitigation, setMitigation] = useState(
+    current?.mitigation || synthesis?.mitigation || t.mitigation,
+  );
+  const [decision, setDecision] = useState(current?.decision || "pending");
+  const [category, setCategory] = useState(current?.category || t.category);
+  const [title, setTitle] = useState(current?.title || t.title);
+  return (
+    <article id="finding-detail" className="panel finding-detail">
+      <span className="eyebrow">
+        {t.id} · {current?.category || t.category}
+      </span>
+      <h2>{current?.title || t.title}</h2>
+      <p className="tag">
+        Revisión del operador: {sourceLabel(current?.decision || "pending")}
+      </p>
+      <h3>Escenario propuesto por el modelo</h3>
+      <p>{t.scenario}</p>
+      <h3>Para que ocurra</h3>
+      <ul>
+        {t.prerequisites.map((p, i) => (
+          <li key={i}>{p}</li>
+        ))}
+      </ul>
+      <h3>Impacto</h3>
+      <p>{t.impact}</p>
+      <h3>Evidencia de arquitectura</h3>
+      {t.evidenceIds.map((id) => (
+        <blockquote key={id}>
+          <b>{id}</b> {a.chunks.find((c) => c.id === id)?.text}
+        </blockquote>
+      ))}
+      <p className="helper">
+        Componentes: {t.componentIds.join(", ")} · Fuentes:{" "}
+        {t.sourceIds.join(", ") || "Sin respaldo recuperado"}
+      </p>
+      {t.assumptions.length > 0 && (
+        <div className="assumptions">
+          <b>Supuestos, no hechos</b>
+          <ul>
+            {t.assumptions.map((s, i) => (
+              <li key={i}>{s}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <h3>
+        Decisión de síntesis: {sourceLabel(synthesis?.decision || "pending")}
+      </h3>
+      <p>{synthesis?.reasoning}</p>
+      <p>{synthesis?.mitigation || t.mitigation}</p>
+      <details>
+        <summary>Desglose DREAD provisional · {score(t).total}/10</summary>
+        <dl className="dread">
+          {Object.entries(t.dread).map(([name, value]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{value}/10</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="helper">
+          Media aritmética calculada en código. Escala orientativa; no es
+          probabilidad ni pérdida monetaria.
+        </p>
+      </details>
+      <form
+        className="review-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          review({
+            threatId: t.id,
+            decision,
+            reason,
+            mitigation,
+            category,
+            title,
+          });
+        }}
+      >
+        <span className="eyebrow">TU CRITERIO CUENTA</span>
+        <h3>Revisión humana</h3>
+        <label>
+          Título revisado
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            required
+            minLength={3}
+            maxLength={160}
+          />
+        </label>
+        <label>
+          Categoría STRIDE revisada
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value as typeof category)}
+          >
+            {Stride.options.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Decisión
+          <select
+            value={decision}
+            onChange={(e) => setDecision(e.target.value as typeof decision)}
+          >
+            <option value="pending">Pendiente</option>
+            <option value="confirmed">Confirmar</option>
+            <option value="rejected">Rechazar</option>
+          </select>
+        </label>
+        <label>
+          Mitigación revisada
+          <textarea
+            value={mitigation}
+            onChange={(e) => setMitigation(e.target.value)}
+            required
+            minLength={3}
+            maxLength={1200}
+          />
+        </label>
+        <label>
+          Motivo
+          <textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            required
+            minLength={3}
+            maxLength={1200}
+            placeholder="Explicá tu decisión; queda en el historial."
+          />
+        </label>
+        <button disabled={busy}>Guardar revisión</button>
+        {current && (
+          <p className="helper" role="status">
+            Última revisión: {sourceLabel(current.decision)} ·{" "}
+            {new Date(current.createdAt).toLocaleString("es-UY")}
+          </p>
+        )}
+      </form>
+    </article>
+  );
 }

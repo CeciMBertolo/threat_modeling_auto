@@ -1,0 +1,31 @@
+{
+  "observedAt": "2026-11-26",
+  "node": "24.22.3",
+  "next": "16.4.6",
+  "model": "qwen3:1.7b",
+  "modelDigest": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+  "temperature": 0,
+  "contextTokens": 16384,
+  "maxOutputTokens": 2400,
+  "threads": 2,
+  "cpus": 2,
+  "memoryMiB": 6144,
+  "corpus": "curated-2026-11-26",
+  "case": "development fixture orders.md; not held-out evaluation",
+  "publicDemo": "https://tm.blabsuy.com",
+  "ollama": "0.40.18",
+  "models": [
+    {
+      "name": "qwen2.5:3b",
+      "digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+      "size": 1929912432
+    },
+    {
+      "name": "qwen3:1.7b",
+      "digest": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+      "size": 1359293444
+    }
+  ],
+  "activeDefaultModel": "qwen3:1.7b",
+  "diagnosticQwen25RemovedAfterCheck": true
+}

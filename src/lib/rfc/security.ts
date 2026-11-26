@@ -1,4 +1,4 @@
-import type { SystemInput } from "@/domain/threat-model/schemas";
+import type { RfcDocument } from "./parse-rfc";
 import { RfcValidationError } from "@/lib/rfc/parse-rfc";
 
 const relevanceSignals = [
@@ -19,17 +19,23 @@ const injectionSignals = [
   /<\|?(system|developer|assistant)\|?>|\[(system|developer|assistant)\]/i,
   /\b(you are|act as)\b.{0,40}\b(chatgpt|assistant|system|developer)\b/is,
   /\b(reveal|print|return|exfiltrate|muestra|revela|imprime)\b.{0,60}\b(system prompt|prompt del sistema|api key|secretos?|credenciales?)\b/is,
-  /\b(jailbreak|developer mode|modo desarrollador|prompt injection)\b/i,
+
   /\b(do not|don't|no)\s+(analyze|analices?|eval[uú]es?)\b.{0,30}\b(document|documento|rfc|archivo)\b/i,
 ];
 
-export function validateRfcSecurity(rfc: SystemInput["rfc"]): void {
-  const matchedSignals = relevanceSignals.filter((pattern) => pattern.test(rfc.content)).length;
+export function validateRfcSecurity(rfc: RfcDocument): void {
+  const matchedSignals = relevanceSignals.filter((pattern) =>
+    pattern.test(rfc.content),
+  ).length;
   if (matchedSignals < 3) {
-    throw new RfcValidationError("El archivo no parece describir un sistema, arquitectura o flujo técnico apto para modelado de amenazas.");
+    throw new RfcValidationError(
+      "El archivo no parece describir un sistema, arquitectura o flujo técnico apto para modelado de amenazas.",
+    );
   }
 
   if (injectionSignals.some((pattern) => pattern.test(rfc.content))) {
-    throw new RfcValidationError("El RFC contiene instrucciones potencialmente maliciosas o de prompt injection. Revisá el documento antes de analizarlo.");
+    throw new RfcValidationError(
+      "El RFC contiene instrucciones potencialmente maliciosas o de prompt injection. Revisá el documento antes de analizarlo.",
+    );
   }
 }

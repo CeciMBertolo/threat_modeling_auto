@@ -1,0 +1,771 @@
+{
+  "id": "6c38f283-a13e-45fe-91a0-1f3fc161f205",
+  "title": "Portal de pedidos · defensa",
+  "status": "cancelled",
+  "phase": "analyze",
+  "createdAt": "2026-11-26T13:49:55.445Z",
+  "updatedAt": "2026-11-26T13:58:56.813Z",
+  "documentHash": "5596d394cc223e55a101ba29d42769bbd7488778f0777b6fb78c0bf8c6cc05dd",
+  "chunks": [
+    {
+      "id": "D1",
+      "text": "# Portal de pedidos",
+      "offset": 0
+    },
+    {
+      "id": "D2",
+      "text": "El navegador web se conecta mediante HTTPS a la API Node.js pública. La API usa una base PostgreSQL privada.",
+      "offset": 21
+    },
+    {
+      "id": "D3",
+      "text": "Clientes autenticados con JWT consultan GET /orders/:id. La API verifica la firma JWT pero no comprueba la propiedad del pedido.",
+      "offset": 130
+    },
+    {
+      "id": "D4",
+      "text": "Los pedidos contienen nombre, dirección y total del cliente. La base sólo acepta conexiones de la API.",
+      "offset": 259
+    },
+    {
+      "id": "D5",
+      "text": "POST /admin/export confía en el rol recibido en el cuerpo JSON y exporta todos los pedidos sin comprobar permisos de servidor.",
+      "offset": 362
+    },
+    {
+      "id": "D6",
+      "text": "GET /search concatena q dentro de una consulta SQL con una cuenta de base que puede leer y escribir pedidos.",
+      "offset": 489
+    },
+    {
+      "id": "D7",
+      "text": "La API no tiene límite de solicitudes. No se registran las exportaciones en auditoría.",
+      "offset": 598
+    }
+  ],
+  "architecture": {
+    "system": "Portal de pedidos · defensa",
+    "summary": "Navegador web y API Node.js pública con PostgreSQL privado. Los clientes usan JWT verificado por la API; la documentación describe los endpoints y sus controles.",
+    "components": [
+      {
+        "id": "C1",
+        "name": "Navegador web",
+        "description": "Interfaz que solicita pedidos a la API por HTTPS.",
+        "evidenceIds": [
+          "D2"
+        ]
+      },
+      {
+        "id": "C2",
+        "name": "API Node.js",
+        "description": "API pública con endpoints de pedidos, exportación y búsqueda.",
+        "evidenceIds": [
+          "D2",
+          "D3",
+          "D5",
+          "D6"
+        ]
+      },
+      {
+        "id": "C3",
+        "name": "PostgreSQL",
+        "description": "Base privada; la API usa una cuenta con lectura y escritura de pedidos.",
+        "evidenceIds": [
+          "D2",
+          "D4",
+          "D6"
+        ]
+      }
+    ],
+    "actors": [
+      {
+        "id": "A1",
+        "name": "Cliente autenticado",
+        "description": "Cliente que consulta pedidos con JWT.",
+        "evidenceIds": [
+          "D3"
+        ]
+      }
+    ],
+    "assets": [
+      {
+        "id": "S1",
+        "name": "Datos de pedidos",
+        "description": "Nombre, dirección y total del cliente.",
+        "evidenceIds": [
+          "D4"
+        ]
+      }
+    ],
+    "flows": [
+      {
+        "id": "F1",
+        "from": "C1",
+        "to": "C2",
+        "data": "Solicitudes HTTPS a la API.",
+        "evidenceIds": [
+          "D2"
+        ]
+      },
+      {
+        "id": "F2",
+        "from": "C2",
+        "to": "C3",
+        "data": "Consulta y modificación de pedidos.",
+        "evidenceIds": [
+          "D2",
+          "D6"
+        ]
+      }
+    ],
+    "trustBoundaries": [
+      {
+        "id": "B1",
+        "name": "Internet y API pública",
+        "description": "Las solicitudes del navegador cruzan hacia el servidor público.",
+        "evidenceIds": [
+          "D2"
+        ]
+      },
+      {
+        "id": "B2",
+        "name": "Red privada de la base",
+        "description": "PostgreSQL acepta conexiones sólo desde la API.",
+        "evidenceIds": [
+          "D4"
+        ]
+      }
+    ],
+    "controls": [
+      {
+        "id": "K1",
+        "name": "Firma JWT",
+        "description": "La API verifica la firma de JWT.",
+        "evidenceIds": [
+          "D3"
+        ]
+      },
+      {
+        "id": "K2",
+        "name": "Acceso de red a PostgreSQL",
+        "description": "La base sólo acepta conexiones de la API.",
+        "evidenceIds": [
+          "D4"
+        ]
+      }
+    ],
+    "assumptions": [],
+    "questions": [
+      "No se documenta la política de expiración o revocación de JWT."
+    ]
+  },
+  "config": {
+    "strategy": "debate",
+    "rounds": 1
+  },
+  "architectureVersion": 1,
+  "fingerprint": "8123b55363bccbbb85078a1758b922b0b218131a5bee5440a2b6b4f21078c524",
+  "threats": [
+    {
+      "id": "T1",
+      "title": "Inyección SQL",
+      "category": "Spoofing",
+      "componentIds": [
+        "C2",
+        "C3"
+      ],
+      "evidenceIds": [
+        "D6"
+      ],
+      "scenario": "Un cliente autenticado realiza una consulta a la API que concatena entrada del usuario en una consulta SQL, permitiendo un atacante para obtener datos de la base de datos.",
+      "prerequisites": [
+        "El cliente tiene acceso a la API y puede enviar consultas.",
+        "La API no verifica la seguridad de las consultas."
+      ],
+      "impact": "Atacante obtiene datos sensibles de pedidos, como nombre, dirección y total del cliente.",
+      "mitigation": "Implementar validación de entrada y evitar concatenación de entrada del usuario en consultas SQL.",
+      "assumptions": [
+        "La API no tiene límite de solicitudes.",
+        "No se registran las exportaciones en auditoría."
+      ],
+      "sourceIds": [
+        "OWASP_SQL",
+        "NIST_AU",
+        "OWASP_REST"
+      ],
+      "dread": {
+        "damage": 8,
+        "reproducibility": 5,
+        "exploitability": 7,
+        "affectedUsers": 10,
+        "discoverability": 4
+      }
+    },
+    {
+      "id": "T2",
+      "title": "Acceso no autorizado a la base de datos",
+      "category": "Spoofing",
+      "componentIds": [
+        "C3"
+      ],
+      "evidenceIds": [
+        "D4"
+      ],
+      "scenario": "La API permite conexiones de red a PostgreSQL, permitiendo un atacante para acceder a la base de datos y obtener datos de pedidos.",
+      "prerequisites": [
+        "El atacante tiene acceso a la red privada de la base de datos.",
+        "La API no verifica el origen de las conexiones."
+      ],
+      "impact": "Atacante obtiene datos sensibles de pedidos, como nombre, dirección y total del cliente.",
+      "mitigation": "Implementar validación de origen de conexiones y restricción de privilegios de la cuenta de base de datos.",
+      "assumptions": [
+        "La API no tiene límite de solicitudes.",
+        "No se registran las exportaciones en auditoría."
+      ],
+      "sourceIds": [
+        "NIST_AU",
+        "OWASP_SQL",
+        "OWASP_REST"
+      ],
+      "dread": {
+        "damage": 7,
+        "reproducibility": 4,
+        "exploitability": 6,
+        "affectedUsers": 10,
+        "discoverability": 3
+      }
+    },
+    {
+      "id": "T3",
+      "title": "Inyección de datos en la API",
+      "category": "Spoofing",
+      "componentIds": [
+        "C2"
+      ],
+      "evidenceIds": [
+        "D5"
+      ],
+      "scenario": "Un cliente autenticado realiza una solicitud POST /admin/export que confía en el rol recibido en el cuerpo JSON, permitiendo un atacante para obtener todos los pedidos sin comprobar permisos de servidor.",
+      "prerequisites": [
+        "El cliente tiene acceso a la API y puede enviar solicitudes POST /admin/export.",
+        "La API no verifica los permisos de servidor."
+      ],
+      "impact": "Atacante obtiene todos los pedidos sin restricción de permisos, lo que puede ser malicioso o no deseado.",
+      "mitigation": "Implementar validación de permisos y controlar el acceso en cada endpoint.",
+      "assumptions": [
+        "La API no tiene límite de solicitudes.",
+        "No se registran las exportaciones en auditoría."
+      ],
+      "sourceIds": [
+        "OWASP_REST",
+        "NIST_AU",
+        "OWASP_SQL"
+      ],
+      "dread": {
+        "damage": 6,
+        "reproducibility": 3,
+        "exploitability": 5,
+        "affectedUsers": 10,
+        "discoverability": 2
+      }
+    },
+    {
+      "id": "T4",
+      "title": "Acceso no autorizado a la API",
+      "category": "Spoofing",
+      "componentIds": [
+        "C2"
+      ],
+      "evidenceIds": [
+        "D3"
+      ],
+      "scenario": "Un cliente autenticado realiza una solicitud GET /orders/:id que no verifica la propiedad del pedido, permitiendo un atacante para obtener datos de pedidos sin autorización.",
+      "prerequisites": [
+        "El cliente tiene acceso a la API y puede realizar solicitudes GET /orders/:id.",
+        "La API no verifica la propiedad del pedido."
+      ],
+      "impact": "Atacante obtiene datos sensibles de pedidos, como nombre, dirección y total del cliente.",
+      "mitigation": "Implementar validación de propiedad del pedido y controlar el acceso en cada endpoint.",
+      "assumptions": [
+        "La API no tiene límite de solicitudes.",
+        "No se registran las exportaciones en auditoría."
+      ],
+      "sourceIds": [
+        "OWASP_SQL",
+        "NIST_AU",
+        "OWASP_REST"
+      ],
+      "dread": {
+        "damage": 5,
+        "reproducibility": 4,
+        "exploitability": 4,
+        "affectedUsers": 10,
+        "discoverability": 3
+      }
+    },
+    {
+      "id": "T5",
+      "title": "No registro de exportaciones en auditoría",
+      "category": "Spoofing",
+      "componentIds": [
+        "C2"
+      ],
+      "evidenceIds": [
+        "D7"
+      ],
+      "scenario": "La API no registra las exportaciones en auditoría, permitiendo un atacante para obtener datos de pedidos sin registro.",
+      "prerequisites": [
+        "El cliente tiene acceso a la API y puede realizar solicitudes POST /admin/export.",
+        "La API no registra las exportaciones en auditoría."
+      ],
+      "impact": "Atacante obtiene datos sensibles de pedidos, como nombre, dirección y total del cliente.",
+      "mitigation": "Implementar registro de exportaciones en auditoría.",
+      "assumptions": [
+        "La API no tiene límite de solicitudes.",
+        "No se registran las exportaciones en auditoría."
+      ],
+      "sourceIds": [
+        "NIST_AU",
+        "OWASP_SQL",
+        "OWASP_REST"
+      ],
+      "dread": {
+        "damage": 4,
+        "reproducibility": 3,
+        "exploitability": 3,
+        "affectedUsers": 10,
+        "discoverability": 2
+      }
+    }
+  ],
+  "synthesis": null,
+  "debates": [],
+  "knowledge": [
+    {
+      "id": "OWASP_SQL",
+      "title": "OWASP SQL Injection Prevention",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html",
+      "section": "Primary defenses",
+      "version": "curated-2026-11-26",
+      "retrievedAt": "2026-11-26",
+      "license": "Paráfrasis propia; fuente OWASP CC BY-SA 4.0",
+      "text": "Separar datos de código SQL mediante consultas parametrizadas y variables enlazadas. No concatenar entrada del usuario en sentencias. Restringir privilegios de la cuenta de base de datos.",
+      "keywords": [
+        "sql",
+        "injection",
+        "inyeccion",
+        "concatenate",
+        "concatenacion",
+        "query",
+        "consulta",
+        "database",
+        "base",
+        "datos"
+      ],
+      "hash": "c42b8cb4c4935b8726ab3a538aa064b9ecaae0e1cb4f32cbd39b168730bf0ac5"
+    },
+    {
+      "id": "NIST_AU",
+      "title": "NIST SP 800-53 Rev. 5",
+      "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+      "section": "AU-2 / AU-3 / AU-9, release 5.2.0",
+      "version": "curated-2026-11-26",
+      "retrievedAt": "2026-11-26",
+      "license": "Paráfrasis propia; consultar condiciones de la fuente enlazada",
+      "text": "Seleccionar eventos auditables, registrar información suficiente sobre lo ocurrido y proteger la información de auditoría frente a acceso, modificación o eliminación no autorizados.",
+      "keywords": [
+        "repudiation",
+        "repudio",
+        "audit",
+        "auditoria",
+        "log",
+        "logs",
+        "registro",
+        "integrity",
+        "integridad"
+      ],
+      "hash": "ca2b07b75a8b6e88d2d6a1dd8f204c279c0d5e14b1bba1ddeccab2c0aed33cc4"
+    },
+    {
+      "id": "OWASP_REST",
+      "title": "OWASP REST Security",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html",
+      "section": "Access control and input validation",
+      "version": "curated-2026-11-26",
+      "retrievedAt": "2026-11-26",
+      "license": "Paráfrasis propia; fuente OWASP CC BY-SA 4.0",
+      "text": "Validar tipos, tamaño y formato de entradas en el servidor. Controlar acceso en cada endpoint, aplicar límites de consumo y proteger transporte con TLS. Evitar revelar detalles internos en errores.",
+      "keywords": [
+        "rest",
+        "api",
+        "endpoint",
+        "denial",
+        "service",
+        "rate",
+        "limit",
+        "limites",
+        "dos",
+        "validation",
+        "tls"
+      ],
+      "hash": "00522a05c71e48d2a9e1a4fb3e71ead9694b3d68b47ac68c0d3a73ddace7eaea"
+    }
+  ],
+  "error": null,
+  "steps": [
+    {
+      "name": "Architecture Parser",
+      "status": "completed",
+      "attempt": 1,
+      "startedAt": "2026-11-26T13:49:55.755Z",
+      "durationMs": 143563,
+      "usage": {
+        "inputTokens": 500,
+        "outputTokens": 849,
+        "model": "qwen3:1.7b",
+        "provider": "ollama",
+        "durationMs": 143551
+      },
+      "error": null,
+      "output": {
+        "system": "Web application",
+        "summary": "El portal de pedidos tiene vulnerabilidades en la autenticación, consulta de pedidos y exportación de datos.",
+        "components": [
+          {
+            "id": "C1",
+            "name": "Portal de pedidos",
+            "description": "Componente principal que permite a los clientes consultar y gestionar sus pedidos.",
+            "evidenceIds": [
+              "D1"
+            ]
+          },
+          {
+            "id": "C2",
+            "name": "API Node.js pública",
+            "description": "Servicio que maneja las solicitudes de consulta y exportación de pedidos.",
+            "evidenceIds": [
+              "D2"
+            ]
+          },
+          {
+            "id": "C3",
+            "name": "Base de datos PostgreSQL privada",
+            "description": "Almacena información de los pedidos y se comunica con la API.",
+            "evidenceIds": [
+              "D2"
+            ]
+          },
+          {
+            "id": "C4",
+            "name": "JWT token",
+            "description": "Token de autenticación utilizado por los clientes para acceder a la API.",
+            "evidenceIds": [
+              "D3"
+            ]
+          },
+          {
+            "id": "C5",
+            "name": "Exportación de pedidos",
+            "description": "Función que permite exportar información de pedidos a través de un endpoint.",
+            "evidenceIds": [
+              "D5"
+            ]
+          }
+        ],
+        "actors": [
+          {
+            "id": "A1",
+            "name": "Cliente autenticado",
+            "description": "Usuario que consulta y gestiona sus pedidos.",
+            "evidenceIds": [
+              "D3",
+              "D4"
+            ]
+          },
+          {
+            "id": "A2",
+            "name": "Atendedor de pedidos",
+            "description": "Usuario que gestiona la exportación de datos.",
+            "evidenceIds": [
+              "D5"
+            ]
+          }
+        ],
+        "assets": [
+          {
+            "id": "S1",
+            "name": "Datos de pedidos",
+            "description": "Información que contiene nombre, dirección y total del cliente.",
+            "evidenceIds": [
+              "D4"
+            ]
+          }
+        ],
+        "flows": [
+          {
+            "id": "F1",
+            "from": "C1",
+            "to": "C2",
+            "data": "Consulta de pedidos",
+            "evidenceIds": [
+              "D3"
+            ]
+          },
+          {
+            "id": "F2",
+            "from": "C2",
+            "to": "C3",
+            "data": "Transmisión de datos",
+            "evidenceIds": [
+              "D2"
+            ]
+          },
+          {
+            "id": "F3",
+            "from": "C5",
+            "to": "C3",
+            "data": "Exportación de datos",
+            "evidenceIds": [
+              "D5"
+            ]
+          },
+          {
+            "id": "F4",
+            "from": "C1",
+            "to": "C3",
+            "data": "Consulta de pedidos",
+            "evidenceIds": [
+              "D6"
+            ]
+          }
+        ],
+        "trustBoundaries": [
+          {
+            "id": "B1",
+            "name": "API Node.js pública",
+            "description": "Servicio que maneja las solicitudes de consulta y exportación de pedidos.",
+            "evidenceIds": [
+              "D2"
+            ]
+          }
+        ],
+        "controls": [],
+        "assumptions": [
+          "Los clientes autenticados utilizan JWT correctamente.",
+          "La base de datos permite conexiones de la API.",
+          "Los usuarios de exportación tienen permisos adecuados."
+        ],
+        "questions": [
+          "¿Cómo se autentica el cliente para acceder a la API?",
+          "¿Cómo se verifica la propiedad del pedido en la API?",
+          "¿Qué información se exporta y cómo se garantiza la seguridad de los datos?"
+        ]
+      }
+    },
+    {
+      "name": "STRIDE Analyst",
+      "status": "completed",
+      "attempt": 1,
+      "startedAt": "2026-11-26T13:54:29.229Z",
+      "durationMs": 267580,
+      "usage": {
+        "inputTokens": 1165,
+        "outputTokens": 1540,
+        "model": "qwen3:1.7b",
+        "provider": "ollama",
+        "durationMs": 267569
+      },
+      "error": null,
+      "output": {
+        "threats": [
+          {
+            "id": "T1",
+            "title": "Inyección SQL",
+            "category": "Spoofing",
+            "componentIds": [
+              "C2",
+              "C3"
+            ],
+            "evidenceIds": [
+              "D6"
+            ],
+            "scenario": "Un cliente autenticado realiza una consulta a la API que concatena entrada del usuario en una consulta SQL, permitiendo un atacante para obtener datos de la base de datos.",
+            "prerequisites": [
+              "El cliente tiene acceso a la API y puede enviar consultas.",
+              "La API no verifica la seguridad de las consultas."
+            ],
+            "impact": "Atacante obtiene datos sensibles de pedidos, como nombre, dirección y total del cliente.",
+            "mitigation": "Implementar validación de entrada y evitar concatenación de entrada del usuario en consultas SQL.",
+            "assumptions": [
+              "La API no tiene límite de solicitudes.",
+              "No se registran las exportaciones en auditoría."
+            ],
+            "sourceIds": [
+              "OWASP_SQL",
+              "NIST_AU",
+              "OWASP_REST"
+            ],
+            "dread": {
+              "damage": 8,
+              "reproducibility": 5,
+              "exploitability": 7,
+              "affectedUsers": 10,
+              "discoverability": 4
+            }
+          },
+          {
+            "id": "T2",
+            "title": "Acceso no autorizado a la base de datos",
+            "category": "Spoofing",
+            "componentIds": [
+              "C3"
+            ],
+            "evidenceIds": [
+              "D4"
+            ],
+            "scenario": "La API permite conexiones de red a PostgreSQL, permitiendo un atacante para acceder a la base de datos y obtener datos de pedidos.",
+            "prerequisites": [
+              "El atacante tiene acceso a la red privada de la base de datos.",
+              "La API no verifica el origen de las conexiones."
+            ],
+            "impact": "Atacante obtiene datos sensibles de pedidos, como nombre, dirección y total del cliente.",
+            "mitigation": "Implementar validación de origen de conexiones y restricción de privilegios de la cuenta de base de datos.",
+            "assumptions": [
+              "La API no tiene límite de solicitudes.",
+              "No se registran las exportaciones en auditoría."
+            ],
+            "sourceIds": [
+              "NIST_AU",
+              "OWASP_SQL",
+              "OWASP_REST"
+            ],
+            "dread": {
+              "damage": 7,
+              "reproducibility": 4,
+              "exploitability": 6,
+              "affectedUsers": 10,
+              "discoverability": 3
+            }
+          },
+          {
+            "id": "T3",
+            "title": "Inyección de datos en la API",
+            "category": "Spoofing",
+            "componentIds": [
+              "C2"
+            ],
+            "evidenceIds": [
+              "D5"
+            ],
+            "scenario": "Un cliente autenticado realiza una solicitud POST /admin/export que confía en el rol recibido en el cuerpo JSON, permitiendo un atacante para obtener todos los pedidos sin comprobar permisos de servidor.",
+            "prerequisites": [
+              "El cliente tiene acceso a la API y puede enviar solicitudes POST /admin/export.",
+              "La API no verifica los permisos de servidor."
+            ],
+            "impact": "Atacante obtiene todos los pedidos sin restricción de permisos, lo que puede ser malicioso o no deseado.",
+            "mitigation": "Implementar validación de permisos y controlar el acceso en cada endpoint.",
+            "assumptions": [
+              "La API no tiene límite de solicitudes.",
+              "No se registran las exportaciones en auditoría."
+            ],
+            "sourceIds": [
+              "OWASP_REST",
+              "NIST_AU",
+              "OWASP_SQL"
+            ],
+            "dread": {
+              "damage": 6,
+              "reproducibility": 3,
+              "exploitability": 5,
+              "affectedUsers": 10,
+              "discoverability": 2
+            }
+          },
+          {
+            "id": "T4",
+            "title": "Acceso no autorizado a la API",
+            "category": "Spoofing",
+            "componentIds": [
+              "C2"
+            ],
+            "evidenceIds": [
+              "D3"
+            ],
+            "scenario": "Un cliente autenticado realiza una solicitud GET /orders/:id que no verifica la propiedad del pedido, permitiendo un atacante para obtener datos de pedidos sin autorización.",
+            "prerequisites": [
+              "El cliente tiene acceso a la API y puede realizar solicitudes GET /orders/:id.",
+              "La API no verifica la propiedad del pedido."
+            ],
+            "impact": "Atacante obtiene datos sensibles de pedidos, como nombre, dirección y total del cliente.",
+            "mitigation": "Implementar validación de propiedad del pedido y controlar el acceso en cada endpoint.",
+            "assumptions": [
+              "La API no tiene límite de solicitudes.",
+              "No se registran las exportaciones en auditoría."
+            ],
+            "sourceIds": [
+              "OWASP_SQL",
+              "NIST_AU",
+              "OWASP_REST"
+            ],
+            "dread": {
+              "damage": 5,
+              "reproducibility": 4,
+              "exploitability": 4,
+              "affectedUsers": 10,
+              "discoverability": 3
+            }
+          },
+          {
+            "id": "T5",
+            "title": "No registro de exportaciones en auditoría",
+            "category": "Spoofing",
+            "componentIds": [
+              "C2"
+            ],
+            "evidenceIds": [
+              "D7"
+            ],
+            "scenario": "La API no registra las exportaciones en auditoría, permitiendo un atacante para obtener datos de pedidos sin registro.",
+            "prerequisites": [
+              "El cliente tiene acceso a la API y puede realizar solicitudes POST /admin/export.",
+              "La API no registra las exportaciones en auditoría."
+            ],
+            "impact": "Atacante obtiene datos sensibles de pedidos, como nombre, dirección y total del cliente.",
+            "mitigation": "Implementar registro de exportaciones en auditoría.",
+            "assumptions": [
+              "La API no tiene límite de solicitudes.",
+              "No se registran las exportaciones en auditoría."
+            ],
+            "sourceIds": [
+              "NIST_AU",
+              "OWASP_SQL",
+              "OWASP_REST"
+            ],
+            "dread": {
+              "damage": 4,
+              "reproducibility": 3,
+              "exploitability": 3,
+              "affectedUsers": 10,
+              "discoverability": 2
+            }
+          }
+        ],
+        "notes": [
+          "La documentación no menciona la política de expiración o revocación de JWT.",
+          "No se documenta la política de expiración o revocación de JWT."
+        ]
+      }
+    },
+    {
+      "name": "Red Team · 1",
+      "status": "cancelled",
+      "attempt": 1,
+      "startedAt": "2026-11-26T13:58:56.821Z",
+      "durationMs": 133575,
+      "usage": null,
+      "error": "The operation was aborted",
+      "output": null
+    }
+  ],
+  "reviews": []
+}

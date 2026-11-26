@@ -1,0 +1,26 @@
+[
+  [
+    "private API rejects anonymous",
+    true
+  ],
+  [
+    "login rejects cross origin",
+    true
+  ],
+  [
+    "correct operator login",
+    true
+  ],
+  [
+    "authorized history",
+    true
+  ],
+  [
+    "input schema rejects empty architecture",
+    true
+  ],
+  [
+    "logout revokes session",
+    true
+  ]
+]

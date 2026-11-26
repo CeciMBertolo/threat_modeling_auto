@@ -1,0 +1,6 @@
+node_modules
+.next
+data
+artifacts
+docs/evidence
+pnpm-lock.yaml

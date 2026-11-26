@@ -1,0 +1,39 @@
+✔ contracts reject invalid categories, overlong IDs and DREAD >10 (2.962208ms)
+✔ document chunks preserve offsets and stable IDs (0.116416ms)
+✔ architecture rejects fabricated evidence and flow endpoints (0.155875ms)
+✔ threats require actual components, evidence and retrieved sources (0.110875ms)
+✔ dedup removes same scenario but preserves distinct attack causes (0.093209ms)
+✔ DREAD total and priority are computed rather than model-supplied (0.446ms)
+✔ real SQLite FTS5 returns relevant OWASP source, no fallback for gibberish (8.259792ms)
+✔ one active job enforced by the database; claim is atomic (2.081625ms)
+✔ SQLite rejects a second running job even without the worker (0.563166ms)
+✔ queue capacity is enforced transactionally (0.933958ms)
+✔ retrieval includes NIST audit controls with provenance (0.138959ms)
+✔ pipeline performs actual 2-round topology and persists original outputs (16.460167ms)
+✔ architecture extraction pauses for human confirmation (1.327459ms)
+✔ native provider HTTP call is aborted before delayed headers (30.500459ms)
+✔ single and no-debate baselines run fewer model stages (7.24625ms)
+✔ schema repair uses concrete feedback; malformed output usage is retained (2.939834ms)
+✔ resume reuses validated checkpoints without billing the same successful stage (4.13625ms)
+✔ provider receives schema in both grammar and prompt (4.051458ms)
+✔ replay preserves confirmed architecture and lineage but clears model results (4.013375ms)
+✔ resume cannot reset call, time or conservative token budgets (6.311917ms)
+✔ changed fingerprint refuses checkpoint reuse (0.075542ms)
+✔ cancellation cannot be overwritten by a late model completion (1.608125ms)
+✔ restart marks running jobs interrupted, preserves checkpoints (0.387541ms)
+✔ human review appends audit history without replacing model evidence (2.079125ms)
+✔ SQLite consistent backup can be opened and queried (1.74025ms)
+✔ scrypt credential matching and CSRF origin checks (59.732958ms)
+✔ input relevance and malicious instructions are rejected, terminology alone is allowed (1.327292ms)
+✔ Markdown oversized content is rejected without silent truncation (0.448125ms)
+✔ evaluation CLI counts valid actionable findings and rejects duplicate references (86.014375ms)
+✔ progress reconnects after transport failure and reaches terminal status (20.3855ms)
+✔ PDF text extraction, page limit and scanned input are exercised (485.627125ms)
+ℹ tests 31
+ℹ suites 0
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1189.971916

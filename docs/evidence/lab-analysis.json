@@ -1,0 +1,23 @@
+{
+  "checks": {
+    "login": true,
+    "secureCookie": true,
+    "completedAfterRestart": true,
+    "preservedFindings": true,
+    "preservedReviews": true,
+    "operatorRejectAndConfirm": true,
+    "markdownIncludesCorrection": true,
+    "jsonExport": true,
+    "confirmationCannotEnqueueTwice": true,
+    "crossOriginBlocked": true,
+    "sessionRevoked": true
+  },
+  "analysis": {
+    "id": "5870d907-06d1-4474-8b10-84b87330c165",
+    "status": "completed",
+    "candidates": 6,
+    "rounds": 1,
+    "reviews": 2,
+    "parentId": "6c38f283-a13e-45fe-91a0-1f3fc161f205"
+  }
+}

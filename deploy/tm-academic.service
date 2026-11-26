@@ -1,0 +1,23 @@
+[Unit]
+Description=TM Auto academic demonstration
+After=network-online.target ollama.service
+Wants=network-online.target
+[Service]
+Type=simple
+User=agentictm
+Group=agentictm
+WorkingDirectory=/opt/tm-academic
+EnvironmentFile=/etc/tm-academic/app.env
+ExecStart=/opt/node-v24.22.3-linux-x64/bin/node /opt/tm-academic/.next/standalone/server.js
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/tm-academic /opt/tm-academic/.next
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+[Install]
+WantedBy=multi-user.target
