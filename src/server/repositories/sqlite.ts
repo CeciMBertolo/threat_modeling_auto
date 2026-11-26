@@ -3,6 +3,21 @@ import { mkdir, chmod } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Analysis, Step, Review } from "../../shared/schemas";
+export const schemaStatements = `
+      CREATE TABLE IF NOT EXISTS analyses(id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL, phase TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+      CREATE UNIQUE INDEX IF NOT EXISTS one_active_job ON analyses((1)) WHERE status='running';
+      CREATE TABLE IF NOT EXISTS steps(analysis_id TEXT NOT NULL REFERENCES analyses(id) ON DELETE CASCADE, name TEXT NOT NULL, attempt INTEGER NOT NULL, status TEXT NOT NULL, output TEXT, started_at TEXT NOT NULL, duration_ms INTEGER NOT NULL, usage TEXT, error TEXT, fingerprint TEXT NOT NULL, PRIMARY KEY(analysis_id,name,attempt));
+      CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY AUTOINCREMENT, analysis_id TEXT NOT NULL REFERENCES analyses(id) ON DELETE CASCADE, threat_id TEXT NOT NULL, payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
+      CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL,user_id TEXT REFERENCES users(id));
+      CREATE TABLE IF NOT EXISTS login_limits(key TEXT PRIMARY KEY, attempts INTEGER NOT NULL, reset_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS worker_state(id TEXT PRIMARY KEY,last_seen_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS knowledge(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+      CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(id UNINDEXED, content, tokenize='unicode61 remove_diacritics 2');
+    `
+  .split(";")
+  .map((sql) => sql.trim())
+  .filter(Boolean);
 const globalDb = globalThis as typeof globalThis & {
   academicDb?: Promise<Client>;
 };
@@ -11,31 +26,46 @@ export function db(): Promise<Client> {
     const url =
       process.env.DATABASE_URL ||
       `file:${path.resolve("data/academic.sqlite")}`;
-    if (!url.startsWith("file:"))
-      throw new Error("This PoC requires a local SQLite file.");
-    const filename = url.startsWith("file:/")
-      ? fileURLToPath(url)
-      : path.resolve(url.slice(5));
-    await mkdir(path.dirname(filename), { recursive: true, mode: 0o700 });
-    process.umask(0o077);
-    const client = createClient({ url: `file:${filename}` });
-    await client.execute("PRAGMA journal_mode=WAL");
+    const local = url.startsWith("file:");
+    if (process.env.VERCEL === "1" && local)
+      throw new Error(
+        "Configure Turso for the Vercel API; local SQLite is not persistent there.",
+      );
+    if (!local && !url.startsWith("libsql://") && !url.startsWith("https://"))
+      throw new Error("Use a local SQLite file or a TLS Turso URL.");
+    if (!local && !process.env.DATABASE_AUTH_TOKEN)
+      throw new Error("Configure DATABASE_AUTH_TOKEN on the backend.");
+    const filename = local
+      ? url.startsWith("file:/")
+        ? fileURLToPath(url)
+        : path.resolve(url.slice(5))
+      : null;
+    if (filename) {
+      await mkdir(path.dirname(filename), { recursive: true, mode: 0o700 });
+      process.umask(0o077);
+    }
+    const client = createClient({
+      url: filename ? `file:${filename}` : url,
+      ...(!local ? { authToken: process.env.DATABASE_AUTH_TOKEN } : {}),
+    });
+    if (local) {
+      await client.execute("PRAGMA journal_mode=WAL");
+      await client.execute("PRAGMA busy_timeout=5000");
+    }
     await client.execute("PRAGMA foreign_keys=ON");
-    await client.execute("PRAGMA busy_timeout=5000");
-    await client.executeMultiple(`
-      CREATE TABLE IF NOT EXISTS analyses(id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL, phase TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
-      CREATE UNIQUE INDEX IF NOT EXISTS one_active_job ON analyses((1)) WHERE status='running';
-      CREATE TABLE IF NOT EXISTS steps(analysis_id TEXT NOT NULL REFERENCES analyses(id) ON DELETE CASCADE, name TEXT NOT NULL, attempt INTEGER NOT NULL, status TEXT NOT NULL, output TEXT, started_at TEXT NOT NULL, duration_ms INTEGER NOT NULL, usage TEXT, error TEXT, fingerprint TEXT NOT NULL, PRIMARY KEY(analysis_id,name,attempt));
-      CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY AUTOINCREMENT, analysis_id TEXT NOT NULL REFERENCES analyses(id) ON DELETE CASCADE, threat_id TEXT NOT NULL, payload TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS login_limits(key TEXT PRIMARY KEY, attempts INTEGER NOT NULL, reset_at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS knowledge(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
-      CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(id UNINDEXED, content, tokenize='unicode61 remove_diacritics 2');
-      PRAGMA user_version=1;
-    `);
-    await chmod(filename, 0o600);
+    await client.batch(schemaStatements, "write");
+    if (local) await client.execute("PRAGMA user_version=2");
+    const columns = (await client.execute("PRAGMA table_info(sessions)")).rows;
+    if (!columns.some((c) => c.name === "user_id"))
+      await client.execute(
+        "ALTER TABLE sessions ADD COLUMN user_id TEXT REFERENCES users(id)",
+      );
+    if (filename) await chmod(filename, 0o600);
     return client;
-  })());
+  })().catch((error) => {
+    delete globalDb.academicDb;
+    throw error;
+  }));
 }
 function payload(a: Analysis) {
   const { steps: _s, reviews: _r, ...rest } = a;
@@ -144,34 +174,11 @@ export async function transition(
 }
 export async function claim(): Promise<Analysis | null> {
   const c = await db();
-  const tx = await c.transaction("write");
-  try {
-    const active = (
-      await tx.execute("SELECT id FROM analyses WHERE status='running'")
-    ).rows[0];
-    if (active) {
-      await tx.rollback();
-      return null;
-    }
-    const queued = (
-      await tx.execute(
-        "SELECT id FROM analyses WHERE status='queued' ORDER BY created_at LIMIT 1",
-      )
-    ).rows[0];
-    if (!queued) {
-      await tx.rollback();
-      return null;
-    }
-    await tx.execute({
-      sql: "UPDATE analyses SET status='running' WHERE id=? AND status='queued'",
-      args: [String(queued.id)],
-    });
-    await tx.commit();
-    return get(String(queued.id));
-  } catch (e) {
-    await tx.rollback();
-    throw e;
-  }
+  const result = await c.execute({
+    sql: `UPDATE analyses SET status='running',updated_at=? WHERE id=(SELECT id FROM analyses WHERE status='queued' ORDER BY created_at,id LIMIT 1) AND NOT EXISTS (SELECT 1 FROM analyses WHERE status='running') RETURNING id`,
+    args: [new Date().toISOString()],
+  });
+  return result.rows[0] ? get(String(result.rows[0].id)) : null;
 }
 export async function recordStep(id: string, step: Step, fingerprint: string) {
   const c = await db();
@@ -220,4 +227,31 @@ export async function recoverInterrupted() {
   await c.execute(
     "UPDATE steps SET duration_ms=MAX(duration_ms,CAST((julianday('now')-julianday(started_at))*86400000 AS INTEGER),0),status='interrupted',error='Process restarted before response' WHERE status='running'",
   );
+}
+
+export async function analysisStatus(id: string) {
+  const r = await (
+    await db()
+  ).execute({ sql: "SELECT status FROM analyses WHERE id=?", args: [id] });
+  return r.rows[0]?.status ? String(r.rows[0].status) : null;
+}
+export async function heartbeat() {
+  await (
+    await db()
+  ).execute({
+    sql: "INSERT INTO worker_state VALUES ('local',?) ON CONFLICT(id) DO UPDATE SET last_seen_at=excluded.last_seen_at",
+    args: [Date.now()],
+  });
+}
+export async function workerStatus() {
+  const row = (
+    await (
+      await db()
+    ).execute("SELECT last_seen_at FROM worker_state WHERE id='local'")
+  ).rows[0];
+  const lastSeen = row ? Number(row.last_seen_at) : null;
+  return {
+    available: lastSeen !== null && Date.now() - lastSeen < 30000,
+    lastSeen,
+  };
 }

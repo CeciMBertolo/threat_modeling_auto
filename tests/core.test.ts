@@ -577,10 +577,9 @@ await test("SQLite consistent backup can be opened and queried", async () => {
 });
 await test("scrypt credential matching and CSRF origin checks", () => {
   const salt = "test-only";
-  process.env.ADMIN_PASSWORD_HASH =
-    salt + ":" + scryptSync("admin", salt, 64).toString("hex");
-  assert.equal(passwordMatches("admin"), true);
-  assert.equal(passwordMatches("incorrect"), false);
+  const encoded = salt + ":" + scryptSync("admin", salt, 64).toString("hex");
+  assert.equal(passwordMatches("admin", encoded), true);
+  assert.equal(passwordMatches("incorrect", encoded), false);
   process.env.APP_ORIGIN = "https://tm.example.org";
   assert.throws(() =>
     sameOrigin(
@@ -782,5 +781,36 @@ await test("PDF text extraction, page limit and scanned input are exercised", as
     /suficiente texto/,
   );
 });
-repo.db().then((c) => c.close());
+await test("a cancellation written by another API process aborts the model signal", async () => {
+  const { watchCancellation } =
+    await import("../src/server/pipeline/worker-status");
+  const a = analysis();
+  await repo.create(a);
+  await repo.transition(a.id, "queued", "running");
+  const controller = new AbortController();
+  const stop = watchCancellation(a.id, controller, 5);
+  try {
+    const cancelled = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error("Remote cancellation was not observed")),
+        1500,
+      );
+      controller.signal.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(timer);
+          resolve();
+        },
+        { once: true },
+      );
+    });
+    await repo.transition(a.id, "running", "cancelled");
+    await cancelled;
+    assert.equal(controller.signal.aborted, true);
+  } finally {
+    stop();
+  }
+});
+
+(await repo.db()).close();
 await rm(directory, { recursive: true, force: true });

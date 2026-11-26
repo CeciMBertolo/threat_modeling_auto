@@ -1,6 +1,6 @@
 # TM Auto académico: diseño implementado
 
-Una aplicación Next.js persistente y una SQLite local separan documentación, decisiones de los agentes y revisión humana. AgenticTM Pro aporta los roles y las reglas de trazabilidad; se evita trasladar su operación empresarial.
+Next.js en Vercel y libSQL/Turso separan documentación, decisiones de los agentes y revisión humana. AgenticTM Pro aporta los roles y las reglas de trazabilidad. Sesión, archivo y revisión están habilitados; las nuevas ejecuciones esperan la elección del proveedor API y de un ejecutor durable, sin Ollama ni inferencia en el LXC. El adaptador SQLite local se conserva para desarrollo.
 
 ```mermaid
 flowchart TD
@@ -28,17 +28,17 @@ A extrae arquitectura igual que las otras estrategias y luego hace una sola gene
 
 ## Responsabilidades
 
-| Carpeta                 | Responsabilidad                                         |
-| ----------------------- | ------------------------------------------------------- |
-| src/app                 | Pantallas y rutas HTTP autenticadas                     |
-| src/shared              | Contratos Zod y puntuación pura compartida              |
-| src/server/pipeline     | Grafo LangGraph, prompts, ejecución y cancelación       |
-| src/server/repositories | SQLite local, transacciones y checkpoints               |
-| src/server/llm          | Adaptadores HTTP Ollama/Groq/OpenAI                     |
-| src/server/knowledge    | Recuperación local, hashes y procedencia                |
-| src/server/domain       | Evidencia, deduplicación y exportación                  |
-| src/knowledge/curated   | Paráfrasis curadas de fuentes públicas                  |
-| tests                   | Pruebas con proveedor inyectado exclusivamente en tests |
+| Carpeta                 | Responsabilidad                                          |
+| ----------------------- | -------------------------------------------------------- |
+| src/app                 | Pantallas y rutas HTTP autenticadas                      |
+| src/shared              | Contratos Zod y puntuación pura compartida               |
+| src/server/pipeline     | Grafo LangGraph, prompts, ejecución y cancelación        |
+| src/server/repositories | libSQL/Turso o SQLite local, transacciones y checkpoints |
+| src/server/llm          | Adaptadores HTTP Ollama/Groq/OpenAI                      |
+| src/server/knowledge    | Recuperación local, hashes y procedencia                 |
+| src/server/domain       | Evidencia, deduplicación y exportación                   |
+| src/knowledge/curated   | Paráfrasis curadas de fuentes públicas                   |
+| tests                   | Pruebas con proveedor inyectado exclusivamente en tests  |
 
 ## Persistencia
 
@@ -46,6 +46,13 @@ A extrae arquitectura igual que las otras estrategias y luego hace una sola gene
 erDiagram
   ANALYSES ||--o{ STEPS : conserva
   ANALYSES ||--o{ REVIEWS : registra
+  USERS ||--o{ SESSIONS : autentica
+  USERS {
+    text id PK
+    text username UK
+    text password_hash
+    int active
+  }
   ANALYSES {
     text id PK
     text status
@@ -76,14 +83,19 @@ erDiagram
   SESSIONS {
     text token_hash PK
     int expires_at
+    text user_id FK
+  }
+  WORKER_STATE {
+    text id PK
+    int last_seen_at
   }
 ```
 
-Los componentes, fragmentos y resultados se validan con Zod y se conservan en el agregado Analysis. Las salidas originales de los agentes permanecen en Steps; Reviews añade decisiones sin sobrescribirlas. Knowledge FTS5 indexa el corpus con BM25. Se utiliza libSQL en modo archivo local con SQL parametrizado en lugar del ORM Drizzle propuesto en el RFC: reduce dependencias y conserva transacciones y restricciones. No se requiere una cuenta Turso ni PostgreSQL.
+Los componentes, fragmentos y resultados se validan con Zod y se conservan en el agregado Analysis. Las salidas originales de los agentes permanecen en Steps; Reviews añade decisiones y el autor autenticado sin sobrescribirlas. Knowledge FTS5 indexa el corpus con BM25. Se utiliza libSQL con SQL parametrizado en lugar del ORM Drizzle propuesto en el RFC. Vercel exige Turso y rechaza SQLite en su filesystem efímero. El desarrollo admite un archivo SQLite persistente.
 
-Una transacción reclama trabajos y un índice único permite un solo estado running. La cola admite tres trabajos en total entre espera y ejecución. Cada etapa guarda su salida validada con huella de modelo, corpus, prompts, entrada, configuración y versión de arquitectura. Un reinicio transforma running en interrupted; sólo se reanuda bajo orden explícita. Un checkpoint evita repetir una etapa correcta, aunque el proveedor puede haber consumido tokens antes de un fallo de red sin devolver telemetría.
+Una sentencia UPDATE atómica reclama trabajos y un índice único permite un solo estado running. La cola admite tres trabajos en total entre espera y ejecución. Cada etapa guarda su salida validada con huella de modelo, corpus, prompts, entrada, configuración y versión de arquitectura. Un reinicio del worker transforma running en interrupted; sólo se reanuda bajo orden explícita. Un checkpoint evita repetir una etapa correcta, aunque el proveedor puede haber consumido tokens antes de un fallo de red sin devolver telemetría.
 
-La cancelación actualiza el estado antes de abortar HTTP; la respuesta tardía no puede sobrescribir el estado. Es un único proceso Node persistente; no desplegar múltiples réplicas ni funciones serverless efímeras.
+La cancelación actualiza el estado antes de abortar HTTP; la respuesta tardía no puede sobrescribir el estado. Un worker persistente puede observar cancelaciones desde otro proceso mediante polling de estado y publicar heartbeat. Nunca se inicia ese worker en Vercel. Con análisis deshabilitado, crear, confirmar, reanudar o repetir rechaza la petición antes de encolarla; lectura, exportación y revisión siguen funcionando. Una API key por sí sola no transforma el worker de timers en una ejecución durable serverless.
 
 ## Conocimiento y evidencia
 
@@ -93,9 +105,9 @@ Se valida que los IDs citados existan y hayan sido recuperados. Eso garantiza in
 
 ## Seguridad concreta
 
-Sesiones aleatorias guardadas mediante hash, contraseña scrypt, cookie HttpOnly/SameSite Strict/Secure bajo HTTPS, comprobación Origin en mutaciones y límite de intentos para el operador. Los documentos, revisiones y exportaciones requieren sesión. Tamaños y formatos se validan del lado servidor y no se descarga ningún enlace del documento. React escapa texto; no se renderiza HTML del modelo ni se ejecutan herramientas.
+Sesiones aleatorias de ocho horas guardadas mediante SHA-256 y asociadas a un usuario activo; contraseñas scrypt con salt individual; cookie HttpOnly/SameSite Strict/Secure en producción; comprobación Origin en mutaciones; límites por cuenta y globales. Logout revoca el token en la base antes de confirmar el cierre. Las sesiones sin usuario de la versión anterior no autorizan. Los documentos, revisiones y exportaciones requieren sesión. Tamaños y formatos se validan del lado servidor y no se descarga ningún enlace del documento. React escapa texto; no se renderiza HTML del modelo ni se ejecutan herramientas.
 
-La contraseña compartida solicitada es exclusivamente una credencial de demostración. Un operador implica un único espacio compartido, no separación entre usuarios. El corpus y el reporte no certifican cumplimiento. Las defensas de prompt injection reducen exposición; no demuestran prevención absoluta.
+Las cuentas acceden a un espacio compartido: no hay separación multi-tenant. Las credenciales solicitadas son de demostración y no se incluyen en el repositorio. El corpus y el reporte no certifican cumplimiento. Las defensas de prompt injection reducen exposición; no demuestran prevención absoluta.
 
 ## Límites del perfil local
 

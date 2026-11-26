@@ -7,30 +7,26 @@ let indexing: Promise<void> | undefined;
 export async function indexCorpus() {
   return (indexing ??= (async () => {
     const c = await db();
-    const tx = await c.transaction("write");
-    try {
-      await tx.execute("DELETE FROM knowledge");
-      await tx.execute("DELETE FROM knowledge_fts");
-      for (const item of corpus) {
-        if (hash(item.text) !== item.hash || !item.url.startsWith("https://"))
-          throw new Error("Invalid knowledge provenance.");
-        await tx.execute({
-          sql: "INSERT INTO knowledge VALUES (?,?)",
-          args: [item.id, JSON.stringify(item)],
-        });
-        await tx.execute({
-          sql: "INSERT INTO knowledge_fts(id,content) VALUES (?,?)",
-          args: [
-            item.id,
-            `${item.title} ${item.keywords.join(" ")} ${item.text}`,
-          ],
-        });
-      }
-      await tx.commit();
-    } catch (e) {
-      await tx.rollback();
-      throw e;
+    const statements: { sql: string; args: string[] }[] = [
+      { sql: "DELETE FROM knowledge", args: [] },
+      { sql: "DELETE FROM knowledge_fts", args: [] },
+    ];
+    for (const item of corpus) {
+      if (hash(item.text) !== item.hash || !item.url.startsWith("https://"))
+        throw new Error("Invalid knowledge provenance.");
+      statements.push({
+        sql: "INSERT INTO knowledge VALUES (?,?)",
+        args: [item.id, JSON.stringify(item)],
+      });
+      statements.push({
+        sql: "INSERT INTO knowledge_fts(id,content) VALUES (?,?)",
+        args: [
+          item.id,
+          `${item.title} ${item.keywords.join(" ")} ${item.text}`,
+        ],
+      });
     }
+    await c.batch(statements, "write");
   })());
 }
 const stop = new Set(

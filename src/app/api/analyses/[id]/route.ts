@@ -2,7 +2,7 @@ import { requireAuth, sameOrigin, HttpError } from "@/server/security/auth";
 import { errorResponse } from "@/server/security/http";
 import { db, get } from "@/server/repositories/sqlite";
 type Context = { params: Promise<{ id: string }> };
-export async function GET(_request: Request, context: Context) {
+export async function GET(request: Request, context: Context) {
   try {
     await requireAuth();
     const a = await get((await context.params).id);

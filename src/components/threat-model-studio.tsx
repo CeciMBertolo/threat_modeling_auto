@@ -8,6 +8,9 @@ import {
 } from "@/shared/schemas";
 import { ClientError, watchAnalysis } from "@/shared/watch-analysis";
 import { score } from "@/shared/scoring";
+import { LogoutButton } from "./logout-button";
+import { TraceMap } from "./trace-map";
+import { ExperimentOverview } from "./experiment-overview";
 type History = {
   id: string;
   title: string;
@@ -58,7 +61,13 @@ const post = (value: unknown): RequestInit => ({
 function sourceLabel(s: string) {
   return translations[s] || s;
 }
-export default function ThreatModelStudio() {
+export default function ThreatModelStudio({
+  uploadLimitMb = 5,
+  executionEnabled = true,
+}: {
+  uploadLimitMb?: number;
+  executionEnabled?: boolean;
+}) {
   const [history, setHistory] = useState<History>([]);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [id, setId] = useState<string | null>(null);
@@ -161,6 +170,8 @@ export default function ThreatModelStudio() {
     try {
       let options: RequestInit;
       if (file) {
+        if (file.size > uploadLimitMb * 1024 * 1024)
+          throw new Error(`El archivo supera ${uploadLimitMb} MB.`);
         const form = new FormData();
         form.set("rfc", file);
         form.set("strategy", strategy);
@@ -217,15 +228,17 @@ export default function ThreatModelStudio() {
             open(null);
           }}
         >
-          <span className="brand-symbol">tm</span>
+          <span className="brand-symbol" aria-hidden="true">
+            [t/m]
+          </span>
           <span>
-            THREAT MODELING<b>AUTO / ACADEMIC</b>
+            THREAT MODELING<b>LA SALA DE ANÁLISIS</b>
           </span>
         </a>
         <button className="new-button" onClick={() => open(null)}>
-          ＋ Nuevo análisis
+          Abrir expediente
         </button>
-        <div className="sidebar-label">ESPACIO DE TRABAJO</div>
+        <div className="sidebar-label">ARCHIVO DE CASOS</div>
         <nav className="history" aria-label="Análisis guardados">
           {!history.length && (
             <p className="muted">Tus análisis aparecerán acá.</p>
@@ -243,29 +256,25 @@ export default function ThreatModelStudio() {
         </nav>
         <div className="sidebar-footer">
           <p>Construido por Cecilia Bertolo.</p>
-          <button
-            className="text-button"
-            onClick={async () => {
-              await api("/api/auth/logout", { method: "POST" });
-              window.location.assign("/login");
-            }}
-          >
-            Cerrar sesión
-          </button>
         </div>
       </aside>
       <main className="main">
         <header className="workspace-header">
           <div>
-            <span className="eyebrow">LABORATORIO DE SEGURIDAD</span>
-            <span className="workspace-name">
-              De la arquitectura a una decisión.
-            </span>
+            <span className="eyebrow">THREAT MODELING AUTO</span>
+            <span className="workspace-name">Mesa de investigación</span>
           </div>
-          <span className="edition">
-            PoC académica <span>/ v0.2</span>
-          </span>
+          <div className="workspace-actions">
+            <span className="edition">Edición académica</span>
+            <LogoutButton />
+          </div>
         </header>
+        {!executionEnabled && (
+          <p className="helper banner" role="status">
+            Sesión y archivo disponibles. Los análisis están en pausa hasta
+            configurar el proveedor de IA.
+          </p>
+        )}
         {error && (
           <div className="error banner" role="alert">
             {error}
@@ -277,31 +286,45 @@ export default function ThreatModelStudio() {
         {!id ? (
           <>
             <section className="intro">
-              <span className="eyebrow accent">
-                ENTENDER. CUESTIONAR. FUNDAMENTAR.
-              </span>
-              <h1>
-                Un modelo de amenazas.
-                <br />
-                <em>Cada riesgo, con su evidencia.</em>
-              </h1>
-              <p>
-                Compartí una arquitectura. Revisá lo que entendieron los agentes
-                y debatí cada riesgo con evidencia a la vista.
-              </p>
+              <div className="intro-copy">
+                <span className="eyebrow accent">
+                  PENSAR COMO ATACANTE. CONSTRUIR COMO DEFENSOR.
+                </span>
+                <h1>
+                  ¿Por dónde
+                  <br />
+                  <em>entrarían?</em>
+                </h1>
+                <p>
+                  Traé la arquitectura. Investigamos las rutas de ataque,
+                  confrontamos las defensas y dejamos las pruebas sobre la mesa.
+                </p>
+                <div className="intro-note">
+                  <span className="case-mark" aria-hidden="true">
+                    TM
+                  </span>
+                  <span>
+                    El modelo propone.
+                    <br />
+                    <b>El criterio es tuyo.</b>
+                  </span>
+                </div>
+              </div>
+              <TraceMap />
             </section>
+            <ExperimentOverview />
             <div className="create-grid">
               <section className="panel create-panel">
                 <div className="section-heading">
                   <div>
-                    <span className="eyebrow">PUNTO DE PARTIDA</span>
-                    <h2>¿Qué estamos construyendo?</h2>
+                    <span className="eyebrow">EL EXPEDIENTE</span>
+                    <h2>Abrir una investigación</h2>
                   </div>
-                  <span className="tag">Entrada privada</span>
+                  <span className="tag">Documento de arquitectura</span>
                 </div>
                 <form onSubmit={create}>
                   <label>
-                    Nombre del análisis
+                    Título del caso
                     <input
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
@@ -311,7 +334,7 @@ export default function ThreatModelStudio() {
                     />
                   </label>
                   <label>
-                    Descripción de arquitectura
+                    Qué sabemos del sistema
                     <textarea
                       className="document-input"
                       value={content}
@@ -335,7 +358,7 @@ export default function ThreatModelStudio() {
                         setFile(null);
                       }}
                     >
-                      Cargar ejemplo sintético
+                      Usar el caso de ejemplo
                     </button>
                     <span>{content.length.toLocaleString()} / 30.000</span>
                   </div>
@@ -349,7 +372,7 @@ export default function ThreatModelStudio() {
                     <small>
                       {file
                         ? file.name
-                        : "Máximo 5 MB · PDF con texto, hasta 10 páginas · sin OCR"}
+                        : `Máximo ${uploadLimitMb} MB · PDF con texto, hasta 10 páginas · sin OCR`}
                     </small>
                   </label>
                   <div className="settings">
@@ -381,7 +404,10 @@ export default function ThreatModelStudio() {
                       </label>
                     )}
                   </div>
-                  <button className="primary" disabled={busy}>
+                  <button
+                    className="primary"
+                    disabled={busy || !executionEnabled}
+                  >
                     {busy ? "Guardando…" : "Extraer arquitectura"}
                   </button>
                   <p className="helper">
@@ -392,27 +418,30 @@ export default function ThreatModelStudio() {
               </section>
               <aside className="method-panel">
                 <span className="eyebrow">EL MÉTODO</span>
-                <h2>
-                  Cinco roles.
-                  <br />
-                  Una decisión tuya.
-                </h2>
+                <h2>La mesa de trabajo.</h2>
+                <p className="method-lead">
+                  Ataque, defensa y contraste. Cada conclusión vuelve al
+                  documento.
+                </p>
                 <ol className="method-list">
                   <li>
                     <b>Architecture Parser</b>
-                    <span>Identifica el sistema y sus vacíos.</span>
+                    <span>Reconstruye componentes, flujos y controles.</span>
                   </li>
                   <li>
                     <b>STRIDE Analyst</b>
-                    <span>Plantea escenarios de amenaza.</span>
+                    <span>Traza escenarios de amenaza.</span>
                   </li>
                   <li>
                     <b>Red Team / Blue Team</b>
-                    <span>Discuten plausibilidad y controles.</span>
+                    <span>
+                      Un rol cuestiona el ataque; el otro responde con
+                      controles.
+                    </span>
                   </li>
                   <li>
                     <b>Synthesis</b>
-                    <span>Conserva razones y desacuerdos.</span>
+                    <span>Reúne argumentos sin borrar desacuerdos.</span>
                   </li>
                   <li>
                     <b>Revisión humana</b>
@@ -420,7 +449,7 @@ export default function ThreatModelStudio() {
                   </li>
                 </ol>
                 <div className="knowledge-note">
-                  <b>Conocimiento recuperado, no inventado.</b>
+                  <b>Biblioteca de referencia</b>
                   <p>OWASP · NIST · Microsoft STRIDE</p>
                   <small>
                     Corpus curado y versionado. Cada fuente y fragmento quedan
@@ -439,7 +468,7 @@ export default function ThreatModelStudio() {
             <section className="analysis-title">
               <div>
                 <span className="eyebrow">
-                  ANÁLISIS GUARDADO · {analysis.config.strategy.toUpperCase()}
+                  EXPEDIENTE · {analysis.config.strategy.toUpperCase()}
                 </span>
                 <h1>{analysis.title}</h1>
                 <p>
@@ -451,6 +480,24 @@ export default function ThreatModelStudio() {
                 {statusLabels[analysis.status]}
               </span>
             </section>
+            {analysis.demo && (
+              <section className="demo-context">
+                <span className="eyebrow">
+                  CASO SINTÉTICO · {analysis.demo.business.toUpperCase()}
+                </span>
+                <p>
+                  Arquitectura de referencia preparada para esta demo, sin
+                  extracción por IA. Los intentos y resultados del análisis se
+                  registran al ejecutarlo.
+                </p>
+                <details>
+                  <summary>Leer el RFC del caso</summary>
+                  {analysis.chunks.map((c) => (
+                    <p key={c.id}>{c.text}</p>
+                  ))}
+                </details>
+              </section>
+            )}
             {analysis.parentId && (
               <p className="helper">
                 Arquitectura reutilizada del{" "}
@@ -478,7 +525,10 @@ export default function ThreatModelStudio() {
                 {["failed", "interrupted", "cancelled"].includes(
                   analysis.status,
                 ) && (
-                  <button disabled={busy} onClick={() => void action("resume")}>
+                  <button
+                    disabled={busy || !executionEnabled}
+                    onClick={() => void action("resume")}
+                  >
                     Reanudar desde checkpoints
                   </button>
                 )}
@@ -569,7 +619,9 @@ export default function ThreatModelStudio() {
               >
                 <summary className="architecture-summary">
                   {analysis.status === "awaiting_confirmation"
-                    ? "Revisar arquitectura extraída"
+                    ? analysis.demo
+                      ? "Revisar arquitectura de referencia"
+                      : "Revisar arquitectura extraída"
                     : `Arquitectura confirmada · ${analysis.architecture.components.length} componentes`}
                 </summary>
                 <div className="section-heading">
@@ -580,7 +632,11 @@ export default function ThreatModelStudio() {
                         ? "CONFIRMADA"
                         : "POR CONFIRMAR"}
                     </span>
-                    <h2>Esto entendimos del sistema.</h2>
+                    <h2>
+                      {analysis.demo
+                        ? "Arquitectura de referencia del caso."
+                        : "Esto entendimos del sistema."}
+                    </h2>
                   </div>
                   {analysis.status === "awaiting_confirmation" && (
                     <button
@@ -653,7 +709,7 @@ export default function ThreatModelStudio() {
                     </p>
                     <button
                       className="primary"
-                      disabled={busy}
+                      disabled={busy || !executionEnabled}
                       onClick={() => {
                         try {
                           void action("confirm", {
@@ -965,7 +1021,7 @@ export default function ThreatModelStudio() {
                 <button
                   className="secondary"
                   onClick={() => void rerun()}
-                  disabled={busy}
+                  disabled={busy || !executionEnabled}
                 >
                   Crear otra ejecución
                 </button>
@@ -999,7 +1055,7 @@ export default function ThreatModelStudio() {
         )}
         <footer className="main-footer">
           <span>Construido por Cecilia Bertolo.</span>
-          <span>Asistencia, evidencia y criterio humano.</span>
+          <span>Arquitectura. Evidencia. Criterio.</span>
         </footer>
       </main>
     </div>

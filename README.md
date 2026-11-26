@@ -2,15 +2,17 @@
 
 Una PoC para convertir arquitectura documentada en amenazas STRIDE **discutidas y revisables**, inspirada en AgenticTM Pro y el RFC académico. El resultado es un borrador con evidencia, debate Red/Blue, síntesis, puntuación provisional y decisión humana.
 
-> Estado del ensayo local: el flujo completo funciona, pero los modelos CPU probados repitieron falsos positivos. No se ha demostrado precisión ni una mejora por debate. Ver [mediciones y límites reales](docs/LAB_VALIDATION.md).
+> Despliegue actual: Vercel + Turso para sesiones, archivo, revisión y exportación. La ejecución de nuevos análisis está pausada hasta elegir proveedor de IA y configurar su ejecución. Ollama no forma parte de este despliegue. Los ensayos CPU históricos no demuestran precisión ni una mejora por debate: ver [mediciones y límites reales](docs/LAB_VALIDATION.md).
 
 ## Probar el flujo
 
-1. Iniciar sesión con el operador configurado.
+1. Iniciar sesión con un usuario activo de la base de datos.
 2. Pegar arquitectura o subir Markdown/PDF con texto. Se incluye un ejemplo sintético.
 3. Revisar y corregir la arquitectura extraída; confirmarla explícitamente.
 4. Seguir el progreso real de STRIDE, Red/Blue (una o dos rondas) y síntesis.
 5. Revisar un hallazgo con sus fragmentos y fuentes, corregir título, categoría o mitigación, registrar un motivo y exportar JSON o Markdown.
+
+Los pasos que invocan modelos requieren habilitar el ejecutor. Mientras tanto, se pueden consultar los casos y revisar/exportar resultados históricos. Cinco RFC sintéticos de comercio, salud, logística, educación y finanzas incluyen arquitecturas de referencia escritas para la demo; están identificadas como tales, pendientes de confirmación y sin métricas inventadas.
 
 Desde una arquitectura confirmada se puede crear otra ejecución A/B/C sin repetir extracción ni copiar hallazgos; cada una conserva su análisis de origen. Para comparar resultados hay que mantener también modelo, prompts y corpus fijos.
 
@@ -23,17 +25,14 @@ Node **24.22.3**, pnpm **12.23.0**. Dependencias fijadas en lockfile.
 ```sh
 cp .env.example .env.local
 pnpm install --frozen-lockfile
-# Ingresar la contraseña por stdin; guardar el hash en ADMIN_PASSWORD_HASH.
-read -s tm_password
-printf '%s' "$tm_password" | node scripts/setup-auth.mjs >> .env.local
-unset tm_password
 chmod 600 .env.local
+# Provisionar usuarios por stdin JSON (ver docs/DEPLOYMENT.md).
 pnpm dev
 ```
 
-Configurar un modelo existente en Ollama o seleccionar `LLM_PROVIDER=groq` / `openai` con su clave privada y `LLM_MODEL`. El perfil de laboratorio usa `qwen3:1.7b` para mostrar el flujo en CPU; su precisión exige revisión. El login de la demo solicitada es `admin@admin.com` y contraseña `admin`; la contraseña se almacena como scrypt, nunca en el frontend.
+Los usuarios se provisionan con `scripts/manage-users.ts`, usando scrypt con salt aleatorio por cuenta. No existen credenciales predeterminadas ni un login de respaldo por variables de entorno. El espacio de trabajo es compartido por sus usuarios autorizados. El script de provisión invalida las sesiones anteriores al cambiar una contraseña.
 
-SQLite se crea automáticamente en `DATABASE_URL=file:./data/academic.sqlite`. No requiere Turso, PostgreSQL ni acceso cloud para persistir. Un único proceso Node ejecuta una llamada a la vez; se necesita disco persistente y no se admite serverless efímero ni múltiples réplicas.
+En Vercel se requiere `DATABASE_URL=libsql://...` y `DATABASE_AUTH_TOKEN`: sesiones, trabajos, revisiones y corpus viven en Turso. Para desarrollo también se admite `DATABASE_URL=file:./data/academic.sqlite`. Los esquemas se inicializan de forma idempotente. El frontend/API funciona en serverless; el worker persistente no. Ver [operación y despliegue](docs/DEPLOYMENT.md) antes de habilitar análisis.
 
 ## Qué hace cada estrategia
 
@@ -63,6 +62,7 @@ pnpm evaluate report.json labels.json metrics.json
 ```
 
 - [Diseño, flujo y DER](docs/ARCHITECTURE.md)
+- [Vercel, Turso, usuarios y configuración de ejecución](docs/DEPLOYMENT.md)
 - [Guion de defensa y protocolo de evaluación](docs/DEFENSE.md)
 - [Resultados reales y limitaciones del modelo CPU](docs/LAB_VALIDATION.md)
 - [Diez iteraciones y evidencias](docs/ITERATIONS.md)
@@ -72,6 +72,6 @@ Las pruebas con un proveedor inyectado verifican contratos y topología, no cali
 
 ## Operación y límites
 
-`deploy/tm-academic.service` es el ejemplo systemd para el LXC: proceso sin root, SQLite fuera del checkout y secretos en un archivo privado. La instalación anterior de Pro y su PostgreSQL no se reemplazan. Ollama permanece en loopback; sólo el frontend se sirve mediante HTTPS.
+El proyecto Vercel se despliega en una cuenta propia, separado del despliegue original. Las claves sólo viven en variables privadas del servidor. `ANALYSIS_ENABLED=false` mantiene sesión, historial, revisión y exportación disponibles y rechaza nuevas ejecuciones con HTTP 503 antes de modificar la cola. No hay inferencia en el LXC ni dependencia de Ollama en esta configuración.
 
-Máximo 5 MB, 10 páginas de PDF con texto, 30.000 caracteres extraídos, un análisis activo y tres plazas totales entre cola y ejecución. No hay OCR, ejecución de herramientas, navegación de enlaces subidos ni pentesting. El perfil CPU aumenta los plazos del RFC a 15 minutos por llamada y una hora por ejecución; el límite de consumo y los errores son visibles. Ver [diseño](docs/ARCHITECTURE.md) para las diferencias deliberadas respecto del RFC y sus límites de seguridad.
+Máximo 4 MB en Vercel (5 MB en servidor persistente), 10 páginas de PDF con texto, 30.000 caracteres extraídos, un análisis activo y tres plazas totales entre cola y ejecución. No hay OCR, ejecución de herramientas, navegación de enlaces subidos ni pentesting. El límite de consumo y los errores son visibles. Ver [diseño](docs/ARCHITECTURE.md) para las diferencias deliberadas respecto del RFC y sus límites de seguridad.

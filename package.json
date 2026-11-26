@@ -11,7 +11,7 @@
     "build": "next build",
     "start": "next start --hostname 127.0.0.1",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "node scripts/test.mjs",
     "check": "pnpm typecheck && pnpm test",
     "db:backup": "tsx scripts/backup.ts",
     "evaluate": "tsx scripts/evaluate.ts",

@@ -1,33 +1,27 @@
-import {
-  createHash,
-  randomBytes,
-  scryptSync,
-  timingSafeEqual,
-} from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { db } from "../repositories/sqlite";
+import { passwordMatches as matches } from "./password";
+export { hashPassword } from "./password";
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const key = "tm_session";
-export function passwordMatches(password: string) {
-  const value = process.env.ADMIN_PASSWORD_HASH;
-  if (!value)
-    throw new Error("Set ADMIN_PASSWORD_HASH before starting the app.");
-  const [salt, expected] = value.split(":");
-  if (!salt || !expected || !/^[0-9a-f]{128}$/.test(expected))
-    throw new Error("Invalid password hash configuration.");
-  const actual = scryptSync(password, salt, 64);
-  return timingSafeEqual(actual, Buffer.from(expected, "hex"));
-}
-export async function authorized() {
-  const token = (await cookies()).get(key)?.value;
-  if (!token) return false;
+export { passwordMatches } from "./password";
+export async function userForSession(token?: string) {
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
   const c = await db();
-  return !!(
+  const row = (
     await c.execute({
-      sql: "SELECT token_hash FROM sessions WHERE token_hash=? AND expires_at>?",
+      sql: "SELECT u.id,u.username FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1",
       args: [digest(token), Date.now()],
     })
   ).rows[0];
+  return row ? { id: String(row.id), username: String(row.username) } : null;
+}
+export async function currentUser() {
+  return userForSession((await cookies()).get(key)?.value);
+}
+export async function authorized() {
+  return Boolean(await currentUser());
 }
 export async function requireAuth() {
   if (!(await authorized()))
@@ -46,46 +40,70 @@ export function sameOrigin(request: Request) {
   if (request.headers.get("origin") !== expected)
     throw new HttpError(403, "Origen no permitido.");
 }
-export async function login(email: string, password: string) {
-  const c = await db();
-  const now = Date.now();
-  // Single-operator demo: a global limit cannot be bypassed with spoofed forwarded IPs.
-  const limit = await c.execute({
-    sql: `INSERT INTO login_limits VALUES ('operator',1,?)
-      ON CONFLICT(key) DO UPDATE SET
-      attempts=CASE WHEN reset_at<? THEN 1 ELSE attempts+1 END,
-      reset_at=CASE WHEN reset_at<? THEN excluded.reset_at ELSE reset_at END
-      RETURNING attempts`,
-    args: [now + 900_000, now, now],
-  });
-  if (Number(limit.rows[0]?.attempts) > 12)
-    throw new HttpError(429, "Demasiados intentos. Esperá 15 minutos.");
-  const validPassword = passwordMatches(password);
+export async function verifyCredentials(username: string, password: string) {
+  const normalized = username.trim().toLowerCase();
+  const c = await db(),
+    now = Date.now();
+  const limits = await c.batch(
+    ["global", `account:${digest(normalized)}`].map((key) => ({
+      sql: `INSERT INTO login_limits VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN reset_at<? THEN 1 ELSE attempts+1 END, reset_at=CASE WHEN reset_at<? THEN excluded.reset_at ELSE reset_at END RETURNING attempts`,
+      args: [key, now + 900000, now, now],
+    })),
+    "write",
+  );
   if (
-    !validPassword ||
-    email !== (process.env.ADMIN_EMAIL || "admin@admin.com")
+    Number(limits[0].rows[0]?.attempts) > 30 ||
+    Number(limits[1].rows[0]?.attempts) > 8
   )
+    throw new HttpError(429, "Demasiados intentos. Esperá 15 minutos.");
+  const row = (
+    await c.execute({
+      sql: "SELECT id,username,password_hash,active FROM users WHERE username=? COLLATE NOCASE",
+      args: [normalized],
+    })
+  ).rows[0];
+  const valid = matches(
+    password,
+    row ? String(row.password_hash) : `unknown-user-timing:${"0".repeat(128)}`,
+  );
+  if (!row || !valid || row.active !== 1)
     throw new HttpError(401, "Credenciales incorrectas.");
-  const token = randomBytes(32).toString("hex");
   await c.execute({
-    sql: "DELETE FROM sessions WHERE expires_at<?",
-    args: [now],
+    sql: "DELETE FROM login_limits WHERE key=?",
+    args: [`account:${digest(normalized)}`],
   });
-  await c.execute({
-    sql: "INSERT INTO sessions VALUES (?,?)",
-    args: [digest(token), now + 8 * 3600_000],
-  });
+  return { id: String(row.id), username: String(row.username) };
+}
+export async function startSession(username: string, password: string) {
+  const user = await verifyCredentials(username, password);
+  const c = await db(),
+    now = Date.now(),
+    token = randomBytes(32).toString("hex");
+  await c.batch(
+    [
+      { sql: "DELETE FROM sessions WHERE expires_at<?", args: [now] },
+      {
+        sql: "INSERT INTO sessions(token_hash,expires_at,user_id) VALUES (?,?,?)",
+        args: [digest(token), now + 8 * 3600000, user.id],
+      },
+    ],
+    "write",
+  );
+  return { token, user };
+}
+export async function login(username: string, password: string) {
+  const { token } = await startSession(username, password);
   (await cookies()).set(key, token, {
     httpOnly: true,
-    secure: (process.env.APP_ORIGIN || "").startsWith("https:"),
+    secure:
+      process.env.NODE_ENV === "production" ||
+      (process.env.APP_ORIGIN || "").startsWith("https:"),
     sameSite: "strict",
     path: "/",
     maxAge: 8 * 3600,
   });
 }
-export async function logout() {
-  const jar = await cookies();
-  const token = jar.get(key)?.value;
+export async function revokeSession(token?: string) {
   if (token)
     await (
       await db()
@@ -93,5 +111,9 @@ export async function logout() {
       sql: "DELETE FROM sessions WHERE token_hash=?",
       args: [digest(token)],
     });
+}
+export async function logout() {
+  const jar = await cookies();
+  await revokeSession(jar.get(key)?.value);
   jar.delete(key);
 }

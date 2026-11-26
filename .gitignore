@@ -15,3 +15,7 @@ data/
 artifacts/
 .env.*
 !.env.example
+
+.vercel/
+.vercel
+.env*.local

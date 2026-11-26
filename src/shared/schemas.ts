@@ -117,6 +117,8 @@ export const ReviewSchema = z.object({
 export type Review = z.infer<typeof ReviewSchema> & {
   threatId: string;
   createdAt: string;
+  reviewerId?: string;
+  reviewerUsername?: string;
 };
 export type Usage = {
   inputTokens: number | null;
@@ -148,6 +150,11 @@ export type Knowledge = {
   hash: string;
 };
 export type Analysis = {
+  demo?: {
+    kind: "synthetic";
+    business: string;
+    architectureSource: "authored_reference";
+  };
   parentId?: string;
   id: string;
   title: string;

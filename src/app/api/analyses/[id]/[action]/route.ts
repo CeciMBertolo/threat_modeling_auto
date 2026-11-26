@@ -1,10 +1,17 @@
+import { workerEnabled } from "@/server/deployment";
+import { requireExecution } from "@/server/pipeline/execution";
 import { z } from "zod";
 import {
   ArchitectureSchema,
   ReviewSchema,
   ConfigSchema,
 } from "@/shared/schemas";
-import { requireAuth, sameOrigin, HttpError } from "@/server/security/auth";
+import {
+  requireAuth,
+  sameOrigin,
+  HttpError,
+  currentUser,
+} from "@/server/security/auth";
 import { body, errorResponse } from "@/server/security/http";
 import * as repo from "@/server/repositories/sqlite";
 import { validateArchitecture } from "@/server/domain/rules";
@@ -18,8 +25,10 @@ export async function POST(request: Request, context: Context) {
   try {
     await requireAuth();
     sameOrigin(request);
-    await boot().initialized;
+    if (workerEnabled()) await boot().initialized;
     const { id, action } = await context.params;
+    if (["rerun", "confirm", "resume"].includes(action))
+      await requireExecution();
     const a = await repo.get(id);
     if (!a) throw new HttpError(404, "Análisis inexistente.");
     if (action === "rerun") {
@@ -48,6 +57,14 @@ export async function POST(request: Request, context: Context) {
         .object({ architecture: ArchitectureSchema })
         .parse(await body(request, 100000));
       validateArchitecture(input.architecture, a.chunks);
+      // Authored demo architecture has no model output to reuse across providers.
+      if (a.demo && a.steps.length === 0 && a.architectureVersion === 0)
+        a.fingerprint = fingerprint();
+      else if (a.fingerprint !== fingerprint())
+        throw new HttpError(
+          409,
+          "Cambió el modelo, prompts o corpus. Creá un nuevo análisis.",
+        );
       a.architecture = input.architecture;
       a.title = input.architecture.system;
       a.architectureVersion++;
@@ -88,7 +105,10 @@ export async function POST(request: Request, context: Context) {
       );
       if (!a.threats.some((t) => t.id === input.threatId))
         throw new HttpError(404, "Hallazgo inexistente.");
+      const reviewer = await currentUser();
       await repo.addReview(id, {
+        reviewerId: reviewer?.id,
+        reviewerUsername: reviewer?.username,
         ...input,
         createdAt: new Date().toISOString(),
       });

@@ -1,5 +1,6 @@
 import * as repo from "../repositories/sqlite";
 import { run } from "./runner";
+import { watchCancellation } from "./worker-status";
 const globalWorker = globalThis as typeof globalThis & {
   academicWorker?: {
     busy: boolean;
@@ -12,14 +13,27 @@ export function boot() {
   if (globalWorker.academicWorker) return globalWorker.academicWorker;
   const worker = {
     busy: false,
-    initialized: repo.recoverInterrupted(),
+    initialized: repo.recoverInterrupted().then(() => repo.heartbeat()),
     controllers: new Map<string, AbortController>(),
     timer: undefined as ReturnType<typeof setInterval> | undefined,
   };
   globalWorker.academicWorker = worker;
-  worker.timer = setInterval(() => {
-    void tick().catch(() => console.error("[tm-worker] tick failed"));
-  }, 2000);
+  let heartbeatPending = false;
+  worker.timer = setInterval(
+    () => {
+      if (!heartbeatPending) {
+        heartbeatPending = true;
+        void repo
+          .heartbeat()
+          .catch(() => console.error("[tm-worker] heartbeat failed"))
+          .finally(() => {
+            heartbeatPending = false;
+          });
+      }
+      void tick().catch(() => console.error("[tm-worker] tick failed"));
+    },
+    process.env.DATABASE_URL?.startsWith("file:") ? 2000 : 5000,
+  );
   worker.timer.unref();
   return worker;
 }
@@ -33,6 +47,7 @@ export async function tick() {
     if (!a) return;
     const controller = new AbortController();
     w.controllers.set(a.id, controller);
+    const stopWatching = watchCancellation(a.id, controller);
     try {
       await run(a, controller.signal);
     } catch (e) {
@@ -44,6 +59,7 @@ export async function tick() {
         await repo.save(current, "running");
       }
     } finally {
+      stopWatching();
       w.controllers.delete(a.id);
     }
   } finally {

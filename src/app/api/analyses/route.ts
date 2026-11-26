@@ -1,3 +1,5 @@
+import { workerEnabled } from "@/server/deployment";
+import { requireExecution } from "@/server/pipeline/execution";
 import { z } from "zod";
 import { requireAuth, sameOrigin, HttpError } from "@/server/security/auth";
 import { body, errorResponse } from "@/server/security/http";
@@ -9,7 +11,7 @@ import { boot } from "@/server/pipeline/worker";
 import { parseRfcFile, RfcValidationError } from "@/lib/rfc/parse-rfc";
 import { validateRfcSecurity } from "@/lib/rfc/security";
 export const runtime = "nodejs";
-export async function GET() {
+export async function GET(request: Request) {
   try {
     await requireAuth();
     return Response.json({ analyses: await repo.list() });
@@ -21,12 +23,14 @@ export async function POST(request: Request) {
   try {
     await requireAuth();
     sameOrigin(request);
-    await boot().initialized;
+    await requireExecution();
+    if (workerEnabled()) await boot().initialized;
+    const uploadBytes = (process.env.VERCEL === "1" ? 4 : 5) * 1024 * 1024;
     let title: string, content: string, config: z.infer<typeof ConfigSchema>;
     if (request.headers.get("content-type")?.includes("multipart/form-data")) {
       if (
         Number(request.headers.get("content-length") || 0) >
-        5 * 1024 * 1024 + 20000
+        uploadBytes + 20000
       )
         throw new HttpError(413, "Archivo demasiado grande.");
       // Read via bounded bytes before multipart decoding, including chunked requests.
@@ -38,7 +42,7 @@ export async function POST(request: Request) {
         const r = await reader.read();
         if (r.done) break;
         total += r.value.length;
-        if (total > 5 * 1024 * 1024 + 20000) {
+        if (total > uploadBytes + 20000) {
           await reader.cancel();
           throw new HttpError(413, "Archivo demasiado grande.");
         }
