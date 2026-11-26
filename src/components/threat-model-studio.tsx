@@ -564,43 +564,44 @@ export default function ThreatModelStudio({
                 {analysis.error}
               </p>
             )}
-            <ExecutionTimeline analysis={analysis} now={now} />
-            {analysis.steps.length > 0 && (
-              <section className="panel agent-log" id="agent-log">
-                <span className="eyebrow">REGISTRO DE LOS AGENTES</span>
-                <h2>Bitácora de ejecución.</h2>
-                <p className="helper">
-                  Respuestas estructuradas, errores y consumo por intento. Abrí
-                  una etapa para inspeccionar su salida registrada.
-                </p>
-                {analysis.steps.map((s, logIndex) => (
-                  <details
-                    id={`trace-${logIndex}`}
-                    key={`${s.name}-${s.attempt}`}
-                    className="agent-log-entry"
-                  >
-                    <summary>
-                      {s.name} · intento {s.attempt} · {s.status}
-                    </summary>
-                    <p className="helper">
-                      {new Date(s.startedAt).toLocaleString("es-UY")} ·{" "}
-                      {(s.durationMs / 1000).toFixed(1)} s ·{" "}
-                      {s.usage?.provider || "Proveedor sin respuesta"} /{" "}
-                      {s.usage?.model || "Modelo sin respuesta"}
-                      <br />
-                      Entrada: {s.usage?.inputTokens ?? "Desconocida"} · Salida:{" "}
-                      {s.usage?.outputTokens ?? "Desconocida"}
-                    </p>
-                    {s.error && <p className="error">{s.error}</p>}
-                    {s.output !== undefined ? (
-                      <pre>{JSON.stringify(s.output, null, 2)}</pre>
-                    ) : (
-                      <p>La respuesta todavía no fue registrada.</p>
-                    )}
-                  </details>
-                ))}
-              </section>
-            )}
+            <ExecutionTimeline key={analysis.id} analysis={analysis} now={now}>
+              {analysis.steps.length > 0 && (
+                <section className="panel agent-log" id="agent-log">
+                  <span className="eyebrow">REGISTRO DE LOS AGENTES</span>
+                  <h2>Bitácora de ejecución.</h2>
+                  <p className="helper">
+                    Respuestas estructuradas, errores y consumo por intento.
+                    Abrí una etapa para inspeccionar su salida registrada.
+                  </p>
+                  {analysis.steps.map((s, logIndex) => (
+                    <details
+                      id={`trace-${logIndex}`}
+                      key={`${s.name}-${s.attempt}`}
+                      className="agent-log-entry"
+                    >
+                      <summary>
+                        {s.name} · intento {s.attempt} · {s.status}
+                      </summary>
+                      <p className="helper">
+                        {new Date(s.startedAt).toLocaleString("es-UY")} ·{" "}
+                        {(s.durationMs / 1000).toFixed(1)} s ·{" "}
+                        {s.usage?.provider || "Proveedor sin respuesta"} /{" "}
+                        {s.usage?.model || "Modelo sin respuesta"}
+                        <br />
+                        Entrada: {s.usage?.inputTokens ?? "Desconocida"} ·
+                        Salida: {s.usage?.outputTokens ?? "Desconocida"}
+                      </p>
+                      {s.error && <p className="error">{s.error}</p>}
+                      {s.output !== undefined ? (
+                        <pre>{JSON.stringify(s.output, null, 2)}</pre>
+                      ) : (
+                        <p>La respuesta todavía no fue registrada.</p>
+                      )}
+                    </details>
+                  ))}
+                </section>
+              )}
+            </ExecutionTimeline>
             {analysis.architecture && (
               <details
                 className="panel architecture-panel"
