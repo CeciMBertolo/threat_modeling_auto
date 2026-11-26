@@ -43,14 +43,19 @@ const translations: Record<string, string> = {
 };
 async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const r = await fetch(url, { cache: "no-store", ...options });
-  const data = await r.json();
+  const data = await r.json().catch(() => null);
   if (!r.ok) {
     if (r.status === 401) window.location.assign("/login");
     throw new ClientError(
-      data.error || "No se pudo completar la operación.",
+      data?.error || "No se pudo completar la operación.",
       r.status,
     );
   }
+  if (data === null)
+    throw new ClientError(
+      "El servidor no devolvió una respuesta válida. Volvé a intentarlo.",
+      502,
+    );
   return data as T;
 }
 const post = (value: unknown): RequestInit => ({
@@ -702,30 +707,44 @@ export default function ThreatModelStudio({
                     </label>
                   )}
                 {analysis.status === "awaiting_confirmation" && (
-                  <div className="confirm-row">
-                    <p>
-                      Confirmá que representa tu sistema antes de analizar
-                      riesgos.
-                    </p>
-                    <button
-                      className="primary"
-                      disabled={busy || !executionEnabled}
-                      onClick={() => {
-                        try {
-                          void action("confirm", {
-                            architecture:
-                              editor !== null
-                                ? JSON.parse(editor)
-                                : analysis.architecture,
-                          });
-                        } catch {
-                          setError("El JSON de arquitectura no es válido.");
-                        }
-                      }}
-                    >
-                      Confirmar y analizar
-                    </button>
-                  </div>
+                  <>
+                    <div className="confirm-row">
+                      <p id="confirmation-help">
+                        {executionEnabled
+                          ? "Confirmá que representa tu sistema antes de analizar riesgos."
+                          : "Todavía no se puede analizar: falta configurar el proveedor de IA y habilitar su ejecución. Podés revisar la arquitectura mientras tanto."}
+                      </p>
+                      <button
+                        className="primary"
+                        disabled={busy || !executionEnabled}
+                        aria-describedby="confirmation-help"
+                        aria-busy={busy}
+                        onClick={() => {
+                          try {
+                            void action("confirm", {
+                              architecture:
+                                editor !== null
+                                  ? JSON.parse(editor)
+                                  : analysis.architecture,
+                            });
+                          } catch {
+                            setError("El JSON de arquitectura no es válido.");
+                          }
+                        }}
+                      >
+                        {!executionEnabled
+                          ? "Análisis no configurado"
+                          : busy
+                            ? "Confirmando…"
+                            : "Confirmar y analizar"}
+                      </button>
+                    </div>
+                    {error && (
+                      <p className="error" role="alert">
+                        {error}
+                      </p>
+                    )}
+                  </>
                 )}
               </details>
             )}
