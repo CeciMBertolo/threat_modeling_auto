@@ -189,7 +189,7 @@ export function MetricsDashboard() {
                 Mediana por ejecución completa:{" "}
                 {time(data.totals.medianCompletedMs)} · n=
                 {data.totals.completedWithTiming}. Incluye reintentos; excluye
-                la espera del operador.
+                pausas por cuota y la espera del operador.
               </small>
             </article>
             <article>

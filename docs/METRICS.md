@@ -2,6 +2,8 @@
 
 La página `/metrics` reúne el registro completo de Turso. Tokens y duraciones provienen de llamadas reales; el ahorro humano es un escenario configurable. Las muestras de desarrollo, la revisión automática y los supuestos no se presentan como una evaluación académica independiente.
 
+El tiempo automático no incluye pausas preventivas por cuota ni esperas del operador. Una ejecución puede tardar varios minutos de reloj aunque sus llamadas al modelo sumen segundos; el panel paso a paso muestra la próxima etapa y cuándo podrá continuar.
+
 | Medida                 | Definición                                                                                                                                                                                       |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Tokens                 | Entrada y salida informadas por cada intento, incluidos reintentos fallidos con telemetría. Un valor ausente no se inventa ni se completa con cero: el total se identifica como mínimo conocido. |
