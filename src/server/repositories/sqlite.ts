@@ -175,7 +175,7 @@ export async function transition(
 export async function claim(): Promise<Analysis | null> {
   const c = await db();
   const result = await c.execute({
-    sql: `UPDATE analyses SET status='running',updated_at=? WHERE id=(SELECT id FROM analyses WHERE status='queued' ORDER BY created_at,id LIMIT 1) AND NOT EXISTS (SELECT 1 FROM analyses WHERE status='running') RETURNING id`,
+    sql: `UPDATE analyses SET status='running',updated_at=? WHERE id=(SELECT id FROM analyses WHERE status='queued' ORDER BY created_at,rowid LIMIT 1) AND NOT EXISTS (SELECT 1 FROM analyses WHERE status='running') RETURNING id`,
     args: [new Date().toISOString()],
   });
   return result.rows[0] ? get(String(result.rows[0].id)) : null;

@@ -258,10 +258,13 @@ await test("real SQLite FTS5 returns relevant OWASP source, no fallback for gibb
   );
   assert.equal(corpusVersion.length, 64);
 });
-await test("one active job enforced by the database; claim is atomic", async () => {
+await test("atomic claim preserves insertion order for equal timestamps and enforces one active job", async () => {
   const a = analysis();
+  a.id = "ffffffff-ffff-4fff-8fff-ffffffffffff";
   a.status = "queued";
   const b = analysis();
+  b.id = "00000000-0000-4000-8000-000000000000";
+  b.createdAt = a.createdAt;
   b.status = "queued";
   await repo.create(a);
   await repo.create(b);

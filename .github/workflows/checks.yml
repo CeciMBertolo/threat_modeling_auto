@@ -21,6 +21,10 @@ jobs:
         run: pnpm format:check
       - name: Typecheck and test
         run: pnpm check
+        env:
+          VERCEL: '1'
+          ANALYSIS_ENABLED: 'false'
+          LLM_PROVIDER: unconfigured
       - name: Production build
         run: pnpm build
       - name: Audit known vulnerabilities

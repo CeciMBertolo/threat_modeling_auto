@@ -1,7 +1,12 @@
 import { readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 // Deployed builds also run checks. Unit tests never inherit production credentials.
-const env = { ...process.env, VERCEL: "0", WORKER_ENABLED: "false" };
+const env = {
+  ...process.env,
+  VERCEL: "0",
+  WORKER_ENABLED: "false",
+  ANALYSIS_ENABLED: "true",
+};
 for (const name of Object.keys(env))
   if (/TOKEN|SECRET|PASSWORD|API_KEY/.test(name) || name === "DATABASE_URL")
     delete env[name];
