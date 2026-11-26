@@ -14,6 +14,9 @@ export const schemaStatements = `
       CREATE TABLE IF NOT EXISTS worker_state(id TEXT PRIMARY KEY,last_seen_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS execution_leases(analysis_id TEXT PRIMARY KEY REFERENCES analyses(id) ON DELETE CASCADE,token TEXT NOT NULL,updated_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS metrics_settings(id TEXT PRIMARY KEY,payload TEXT NOT NULL,updated_by TEXT REFERENCES users(id),updated_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS provider_quota(provider TEXT PRIMARY KEY,next_at INTEGER NOT NULL,lease TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS provider_reservations(id TEXT PRIMARY KEY,provider TEXT NOT NULL,created_at INTEGER NOT NULL,tokens INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS quota_window ON provider_reservations(provider,created_at);
       CREATE TABLE IF NOT EXISTS knowledge(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
       CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(id UNINDEXED, content, tokenize='unicode61 remove_diacritics 2');
     `

@@ -169,6 +169,8 @@ export type Knowledge = {
   hash: string;
 };
 export type Analysis = {
+  waitingForQuotaUntil?: number;
+  waitingForStage?: string;
   executionToken?: string;
   demo?: {
     kind: "synthetic";

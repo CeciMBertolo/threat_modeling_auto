@@ -12,6 +12,7 @@ import { LogoutButton } from "./logout-button";
 import { TraceMap } from "./trace-map";
 import { ExperimentOverview } from "./experiment-overview";
 import { WorkspaceNav } from "./workspace-nav";
+import { ExecutionTimeline } from "./execution-timeline";
 type History = {
   id: string;
   title: string;
@@ -78,6 +79,7 @@ export default function ThreatModelStudio({
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [id, setId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [connectionNotice, setConnectionNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -121,18 +123,17 @@ export default function ThreatModelStudio({
       read: () => api<Analysis>(`/api/analyses/${id}`),
       onValue: (data) => {
         setAnalysis(data);
-        setError((value) => (value === reconnecting ? "" : value));
+        setConnectionNotice("");
         if (!["queued", "running"].includes(data.status))
           void refreshHistory().catch(() => {});
       },
-      onError: (e, retrying) =>
-        setError(
-          retrying
-            ? reconnecting
-            : e instanceof Error
-              ? e.message
-              : "No se pudo cargar el análisis.",
-        ),
+      onError: (e, retrying) => {
+        if (retrying) setConnectionNotice(reconnecting);
+        else
+          setError(
+            e instanceof Error ? e.message : "No se pudo cargar el análisis.",
+          );
+      },
     });
   }, [id, busy]);
   useEffect(() => {
@@ -276,6 +277,11 @@ export default function ThreatModelStudio({
           </div>
         </header>
         <WorkspaceNav active="cases" />
+        {connectionNotice && (
+          <p role="status" className="helper banner">
+            {connectionNotice} La ejecución sigue en el servidor.
+          </p>
+        )}
         {!executionEnabled && (
           <p className="helper banner" role="status">
             Sesión y archivo disponibles. Los análisis están en pausa hasta
@@ -558,67 +564,7 @@ export default function ThreatModelStudio({
                 {analysis.error}
               </p>
             )}
-            {(active ||
-              analysis.status === "failed" ||
-              analysis.status === "interrupted") && (
-              <section className="panel progress-panel">
-                <div className="section-heading">
-                  <h2>
-                    {analysis.status === "queued"
-                      ? "Esperando turno en el modelo"
-                      : active
-                        ? "Los agentes están trabajando"
-                        : "Ejecución detenida"}
-                  </h2>
-                  <span className="tag">Progreso real por etapa</span>
-                </div>
-                <p className="muted">
-                  Cada etapa se registra al ejecutarse. Podés cerrar esta
-                  pestaña: el trabajo continúa y conserva sus checkpoints.
-                </p>
-                <div className="step-list">
-                  {!analysis.steps.length && (
-                    <span>
-                      {analysis.phase === "extract"
-                        ? "Preparando Architecture Parser…"
-                        : "Preparando STRIDE Analyst…"}
-                    </span>
-                  )}
-                  {analysis.steps.map((s, i) => (
-                    <div
-                      className={`step ${s.status}`}
-                      key={`${s.name}-${s.attempt}`}
-                    >
-                      <span className="step-indicator">
-                        {s.status === "completed"
-                          ? "✓"
-                          : s.status === "running"
-                            ? "◌"
-                            : "!"}
-                      </span>
-                      <div>
-                        <b>{s.name}</b>
-                        <small>
-                          Intento {s.attempt} ·{" "}
-                          {s.status === "running"
-                            ? Math.max(
-                                0,
-                                Math.floor(
-                                  (now - new Date(s.startedAt).getTime()) /
-                                    1000,
-                                ),
-                              )
-                            : Math.round(s.durationMs / 1000)}{" "}
-                          s
-                        </small>
-                        {s.error && <small className="error">{s.error}</small>}
-                      </div>
-                      <span className="step-order">{i + 1}</span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
+            <ExecutionTimeline analysis={analysis} now={now} />
             {analysis.steps.length > 0 && (
               <section className="panel agent-log" id="agent-log">
                 <span className="eyebrow">REGISTRO DE LOS AGENTES</span>
@@ -627,8 +573,9 @@ export default function ThreatModelStudio({
                   Respuestas estructuradas, errores y consumo por intento. Abrí
                   una etapa para inspeccionar su salida registrada.
                 </p>
-                {analysis.steps.map((s) => (
+                {analysis.steps.map((s, logIndex) => (
                   <details
+                    id={`trace-${logIndex}`}
                     key={`${s.name}-${s.attempt}`}
                     className="agent-log-entry"
                   >

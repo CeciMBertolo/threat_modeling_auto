@@ -1,6 +1,11 @@
 import { Annotation, StateGraph, START, END } from "@langchain/langgraph";
 import { z } from "zod";
-import { setTimeout as wait } from "node:timers/promises";
+import { PipelineYield, QuotaWait } from "./control";
+import {
+  reserveProviderQuota,
+  deferProviderQuota,
+  finishProviderQuota,
+} from "../repositories/provider-quota";
 import {
   ArchitectureSchema,
   ThreatsSchema,
@@ -24,6 +29,8 @@ import {
   modelName,
   provider,
   outputBudget,
+  runTokenBudget,
+  groqTokenPlan,
   ProviderHttpError,
   type Invoke,
 } from "../llm/client";
@@ -40,21 +47,26 @@ export async function run(
   a: Analysis,
   signal: AbortSignal,
   call: Invoke = invoke,
+  options: { maxNewCalls?: number } = {},
 ) {
   if (a.fingerprint !== fingerprint())
     throw new Error(
       "Configuration changed: create a new analysis; checkpoints cannot be reused.",
     );
-  let calls = a.steps.length;
+  let calls = a.steps.filter((s) => s.status !== "quota_wait").length;
+  let newCalls = 0;
   let tokens = a.steps.reduce(
     (n, s) =>
-      n +
-      (s.usage?.inputTokens ?? 2000) +
-      (s.usage?.outputTokens ?? outputBudget()),
+      s.status === "quota_wait"
+        ? n
+        : n +
+          (s.usage?.inputTokens ?? 2000) +
+          (s.usage?.outputTokens ?? outputBudget()),
     0,
   );
-  const tokenBudget =
-    a.config.strategy === "debate" && a.config.rounds === 2 ? 50_000 : 30_000;
+  const tokenBudget = runTokenBudget(
+    a.config.strategy === "debate" && a.config.rounds === 2,
+  );
   const priorDurationMs = a.steps.reduce((n, s) => n + s.durationMs, 0);
   const started = Date.now();
   const maxMs = Number(process.env.RUN_TIMEOUT_MS || 3_600_000);
@@ -78,12 +90,38 @@ export async function run(
       validate(value);
       return value;
     }
-    let feedback = "";
+    let feedback =
+      [...a.steps]
+        .reverse()
+        .find((s) => s.name === name && s.status === "failed")?.error || "";
     const base = a.steps
       .filter((s) => s.name === name)
       .reduce((m, s) => Math.max(m, s.attempt), 0);
     for (let retry = 0; retry < 2; retry++) {
       signal.throwIfAborted();
+      if (newCalls >= (options.maxNewCalls ?? Infinity))
+        throw new PipelineYield();
+      const invocationPrompt =
+        prompt +
+        (feedback
+          ? `\nPrevious output failed validation: ${feedback}. Correct these exact errors; preserve valid evidence.`
+          : "");
+      const reservationId = `step:${a.id}:${name}:${base + retry + 1}`;
+      if (call === invoke && provider() === "groq") {
+        const plan = groqTokenPlan(invocationPrompt, input, schema);
+        const reservation = await reserveProviderQuota(
+          reservationId,
+          plan.totalTokens,
+        );
+        if (!reservation.acquired)
+          throw new QuotaWait(
+            reservation.delayMs,
+            name,
+            reservation.daily
+              ? "Presupuesto diario de seguridad; continúa cuando se libere cuota."
+              : undefined,
+          );
+      }
       const estimatedInput = Math.ceil(
         (JSON.stringify(input).length +
           prompt.length +
@@ -105,6 +143,9 @@ export async function run(
           "Execution budget reached. Partial checkpoints preserved.",
         );
       const at = Date.now();
+      newCalls++;
+      delete a.waitingForQuotaUntil;
+      delete a.waitingForStage;
       const step: Step = {
         name,
         attempt: base + retry + 1,
@@ -125,10 +166,7 @@ export async function run(
           ),
         );
         const response = await call(
-          prompt +
-            (feedback
-              ? `\nPrevious output failed validation: ${feedback}. Correct these exact errors; preserve valid evidence.`
-              : ""),
+          invocationPrompt,
           input,
           schema,
           AbortSignal.any([signal, timeout]),
@@ -138,6 +176,10 @@ export async function run(
         tokens +=
           (usage.inputTokens ?? estimatedInput) +
           (usage.outputTokens ?? outputBudget());
+        if (response.truncated)
+          throw Error(
+            "LLM output truncated; reduce context or select a larger provider quota.",
+          );
         const value = schema.parse(JSON.parse(response.text));
         validate(value);
         signal.throwIfAborted();
@@ -158,8 +200,43 @@ export async function run(
           },
           key,
         );
+        if (call === invoke && provider() === "groq")
+          await finishProviderQuota(reservationId).catch(() =>
+            console.error(
+              "[tm-quota] cooldown retained after finalize failure",
+            ),
+          );
         return value;
       } catch (e) {
+        if (e instanceof ProviderHttpError && e.status === 429) {
+          const delay = ["TPD", "RPD"].includes(e.quotaScope || "")
+            ? Math.max(86400000, e.retryAfterMs)
+            : e.retryAfterMs;
+          await deferProviderQuota(delay);
+          await repo.recordStep(
+            a.id,
+            {
+              ...step,
+              status: "quota_wait",
+              durationMs: Date.now() - at,
+              usage: null,
+              error: null,
+              output: {
+                notice:
+                  "El proveedor solicitó esperar cuota. Se reintentará automáticamente.",
+                retryAfterMs: e.retryAfterMs,
+              },
+            },
+            key,
+          );
+          throw new QuotaWait(
+            Math.max(120000, delay + 5000),
+            name,
+            delay >= 86400000
+              ? "Cuota diaria del proveedor; se esperará su renovación."
+              : undefined,
+          );
+        }
         if (!usage) tokens += estimatedInput + outputBudget();
         const reason =
           e instanceof z.ZodError
@@ -191,8 +268,6 @@ export async function run(
           throw new Error(
             `${name}: ${signal.aborted ? "cancelled" : feedback}`,
           );
-        if (e instanceof ProviderHttpError && e.status === 429)
-          await wait(Math.min(e.retryAfterMs, 30000), undefined, { signal });
       }
     }
     throw new Error("Unreachable retry state.");

@@ -815,5 +815,24 @@ await test("a cancellation written by another API process aborts the model signa
   }
 });
 
+await test("durable execution yields between agents and reuses every successful checkpoint", async () => {
+  const { PipelineYield } = await import("../src/server/pipeline/control");
+  let a = analysis();
+  a.config = { strategy: "debate", rounds: 1 };
+  await repo.create(a);
+  const calls: string[] = [];
+  const invoke = model(calls);
+  for (let turn = 0; turn < 8 && a.status !== "completed"; turn++) {
+    try {
+      await run(a, new AbortController().signal, invoke, { maxNewCalls: 1 });
+    } catch (e) {
+      assert.ok(e instanceof PipelineYield);
+    }
+    a = (await repo.get(a.id))!;
+  }
+  assert.equal(a.status, "completed");
+  assert.equal(calls.length, 4);
+  assert.equal(a.steps.filter((s) => s.status === "completed").length, 4);
+});
 (await repo.db()).close();
 await rm(directory, { recursive: true, force: true });

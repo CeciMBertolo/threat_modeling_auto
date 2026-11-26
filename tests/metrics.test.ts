@@ -9,6 +9,22 @@ import {
   type MetricStep,
 } from "../src/shared/metrics";
 import { ReviewSchema } from "../src/shared/schemas";
+import { runTokenBudget, outputBudget } from "../src/server/llm/client";
+test("cloud profile budgets cover structured prompts, debate and conservative retry reservations", () => {
+  const before = process.env.LLM_PROVIDER;
+  try {
+    process.env.LLM_PROVIDER = "groq";
+    assert.equal(outputBudget(), 4000);
+    assert.equal(runTokenBudget(false), 60000);
+    assert.equal(runTokenBudget(true), 90000);
+    process.env.LLM_PROVIDER = "ollama";
+    assert.equal(runTokenBudget(false), 30000);
+    assert.equal(runTokenBudget(true), 50000);
+  } finally {
+    if (before === undefined) delete process.env.LLM_PROVIDER;
+    else process.env.LLM_PROVIDER = before;
+  }
+});
 const a = (id: string, hash = id, status = "completed"): MetricAnalysis => ({
   id,
   title: id,

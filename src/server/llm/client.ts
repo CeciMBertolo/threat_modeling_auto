@@ -1,11 +1,39 @@
 import http from "node:http";
 import https from "node:https";
 import { z } from "zod";
+import { getEncoding } from "js-tiktoken";
+import { groqOutputAllowance } from "../../shared/quota";
 import type { Usage } from "../../shared/schemas";
 export const provider = () => process.env.LLM_PROVIDER || "ollama";
 export const modelName = () => process.env.LLM_MODEL || "qwen3:1.7b";
 export const outputBudget = () => (provider() === "groq" ? 4000 : 2400);
-export type ModelReply = { text: string; usage: Usage };
+export const runTokenBudget = (twoRounds: boolean) =>
+  provider() === "groq"
+    ? twoRounds
+      ? 90000
+      : 60000
+    : twoRounds
+      ? 50000
+      : 30000;
+export type ModelReply = { text: string; usage: Usage; truncated?: boolean };
+let tokenizer: ReturnType<typeof getEncoding> | undefined;
+export function groqTokenPlan(
+  system: string,
+  input: unknown,
+  schema: z.ZodType,
+) {
+  tokenizer ??= getEncoding("o200k_base");
+  const jsonSchema = z.toJSONSchema(schema, { target: "draft-7" });
+  const material =
+    system +
+    "\nRequired output JSON schema (reference, not input data):\n" +
+    JSON.stringify(jsonSchema) +
+    JSON.stringify(input) +
+    JSON.stringify(jsonSchema);
+  const inputTokens = Math.ceil(tokenizer.encode(material).length * 1.12) + 256;
+  const outputTokens = groqOutputAllowance(inputTokens);
+  return { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens };
+}
 export type Invoke = (
   system: string,
   input: unknown,
@@ -17,6 +45,7 @@ export class ProviderHttpError extends Error {
     public status: number,
     public retryAfterMs: number,
     code?: string,
+    public quotaScope?: string,
   ) {
     super(
       `LLM HTTP ${status}${code ? ` (${code})` : ""}; check provider credentials and availability.`,
@@ -56,10 +85,16 @@ export async function postJson(
         res.on("end", () => {
           if (!res.statusCode || res.statusCode >= 300) {
             let code: string | undefined;
+            let quotaScope: string | undefined;
             try {
-              const candidate = JSON.parse(
+              const providerError = JSON.parse(
                 Buffer.concat(chunks).toString("utf8"),
-              )?.error?.code;
+              )?.error;
+              const candidate = providerError?.code;
+              if (typeof providerError?.message === "string")
+                quotaScope = providerError.message.match(
+                  /\((TPM|TPD|RPM|RPD)\)/,
+                )?.[1];
               if (
                 typeof candidate === "string" &&
                 /^[A-Za-z0-9_.-]{1,80}$/.test(candidate)
@@ -74,6 +109,7 @@ export async function postJson(
                   ? retryAfterSeconds * 1000
                   : 10000,
                 code,
+                quotaScope,
               ),
             );
             return;
@@ -182,7 +218,10 @@ export const invoke: Invoke = async (system, input, schema, signal) => {
         {
           model,
           temperature: 0,
-          max_completion_tokens: outputBudget(),
+          max_completion_tokens:
+            p === "groq"
+              ? groqTokenPlan(system, input, schema).outputTokens
+              : outputBudget(),
           ...(p === "groq" && model.startsWith("openai/gpt-oss-")
             ? { reasoning_effort: "low" }
             : {}),
@@ -203,9 +242,8 @@ export const invoke: Invoke = async (system, input, schema, signal) => {
         signal,
       ),
     );
-    if (data.choices[0].finish_reason === "length")
-      throw new Error("LLM output truncated.");
     reply = {
+      truncated: data.choices[0].finish_reason === "length",
       text: data.choices[0].message.content || "",
       usage: {
         inputTokens: data.usage?.prompt_tokens ?? null,

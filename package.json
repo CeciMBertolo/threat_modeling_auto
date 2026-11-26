@@ -21,6 +21,7 @@
     "@langchain/core": "1.5.1",
     "@langchain/langgraph": "1.7.5",
     "@libsql/client": "0.18.0",
+    "js-tiktoken": "1.0.21",
     "next": "16.4.6",
     "pdf-parse": "2.4.5",
     "react": "19.3.1",

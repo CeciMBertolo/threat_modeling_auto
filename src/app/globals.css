@@ -1827,6 +1827,85 @@ th {
   flex-wrap: wrap;
   margin: -1.5rem 0 1.75rem;
 }
+.execution-timeline {
+  margin: 1.5rem 0;
+}
+.execution-stages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  gap: 0.75rem;
+  padding: 0;
+  margin: 1.5rem 0 0;
+}
+.execution-stage {
+  display: flex;
+  gap: 0.8rem;
+  align-items: flex-start;
+  border: 1px solid var(--line);
+  padding: 1rem;
+  min-width: 0;
+  background: #f5f4ea;
+}
+.execution-stage b,
+.execution-stage small,
+.stage-state {
+  display: block;
+}
+.execution-stage b {
+  font-size: 0.875rem;
+}
+.execution-stage small {
+  color: var(--muted);
+  font: 0.7rem/1.7 var(--mono);
+}
+.stage-state {
+  font: 0.7rem/1.8 var(--mono);
+  color: var(--muted);
+}
+.stage-number {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  font: 0.8rem var(--mono);
+}
+.execution-stage.completed,
+.execution-stage.reused {
+  background: #e4ebdc;
+  border-color: #92a388;
+}
+.execution-stage.completed .stage-number {
+  background: #3c5b42;
+  color: white;
+}
+.execution-stage.running {
+  border: 2px solid var(--accent);
+}
+.execution-stage.waiting {
+  background: #f6ecd1;
+  border-color: #b99d61;
+}
+.quota-notice {
+  padding: 1rem;
+  border-left: 3px solid #ad8b42;
+  background: #f6ecd1;
+}
+.agent-log-entry {
+  scroll-margin-top: 120px;
+}
+@media (max-width: 850px) {
+  .execution-stages {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 540px) {
+  .execution-stages {
+    grid-template-columns: 1fr;
+  }
+}
 .agent-log {
   margin: 1.5rem 0;
   scroll-margin-top: 120px;

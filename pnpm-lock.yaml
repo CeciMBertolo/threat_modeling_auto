@@ -199,6 +199,9 @@ importers:
       '@libsql/client':
         specifier: 0.18.0
         version: 0.18.0
+      js-tiktoken:
+        specifier: 1.0.21
+        version: 1.0.21
       next:
         specifier: 16.4.6
         version: 16.4.6(@types/node@24.19.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

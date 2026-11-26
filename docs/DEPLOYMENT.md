@@ -19,7 +19,17 @@ El SDK registra handlers internos aislados por Vercel Queues y usa la identidad 
 
 Cada fase de extracción o análisis se ejecuta como paso durable. La confirmación inicia la siguiente fase. La base reclama exclusivamente el ID y token asignados: una respuesta de una ejecución reemplazada no puede finalizar la nueva. El índice de ejecución única evita llamadas simultáneas entre expedientes. La espera por cola usa `sleep` durable; cerrar Chrome no detiene un trabajo enviado.
 
-El pipeline conserva dos intentos por etapa, checkpoints y límites de consumo. El paso que contiene el pipeline no se reintenta automáticamente para evitar duplicar llamadas facturables tras un fallo ambiguo; una interrupción queda visible y se puede reanudar explícitamente. El perfil Groq limita cada llamada a 45 s y cada fase a 240 s; los errores y consumos ausentes no se sustituyen por resultados. Groq utiliza JSON Schema de mejor esfuerzo, validación Zod y reglas de evidencia: [Structured Outputs](https://console.groq.com/docs/structured-outputs).
+Cada activación hace como máximo una nueva llamada de agente; el grafo retoma sus checkpoints en la siguiente. Las esperas de cuota ocurren fuera del paso Node mediante `sleep` durable, por lo que no agotan el límite de una función. La interfaz muestra el plan completo, la etapa actual, la espera y las salidas registradas.
+
+## Protección de cuota de Groq
+
+El perfil de la cuenta observado es 8.000 TPM. La aplicación usa reservas compartidas en Turso: máximo 6.800 tokens estimados por llamada y 150.000 reservados en una ventana móvil de 24 horas. Se estima el prompt con `o200k_base`, 12 % de margen y espacio de framing; la salida máxima se ajusta al remanente. Si el contexto no cabe con una salida suficiente, se rechaza antes de llamar a Groq.
+
+Una reserva atómica impide que dos procesos consuman el mismo turno. Tras una respuesta se dejan 75 s antes de otra llamada; si la finalización no se confirma queda una reserva conservadora de 120 s. Las reservas se conservan aunque se borre el análisis, para que limpiar el historial no reinicie la cuota. El consumo real informado y la capacidad estimada reservada son conceptos distintos.
+
+Si el proveedor igualmente devuelve 429, se conserva su espera y la ejecución pasa a espera durable, sin tratarlo como un fallo de razonamiento. Las cuotas diarias pueden requerir esperar su renovación. Los límites de Groq son por organización: otras aplicaciones o cambios del proveedor pueden consumir capacidad fuera de esta base. La protección local limita esta herramienta y responde a esas señales, no garantiza la disponibilidad de una organización compartida. Ver [límites y headers oficiales](https://console.groq.com/docs/rate-limits).
+
+El pipeline conserva dos intentos por etapa, checkpoints y límites de consumo. El paso que contiene el pipeline no se reintenta automáticamente para evitar duplicar llamadas facturables tras un fallo ambiguo; una interrupción queda visible y se puede reanudar explícitamente. El perfil Groq limita cada llamada a 45 s y cada fase a 240 s, con 60.000 tokens presupuestados (90.000 para dos rondas), incluidos esquemas y reservas conservadoras por reintentos. Los consumos ausentes no se sustituyen por resultados. Groq utiliza JSON Schema de mejor esfuerzo, validación Zod y reglas de evidencia: [Structured Outputs](https://console.groq.com/docs/structured-outputs).
 
 ## Usuarios y esquema
 

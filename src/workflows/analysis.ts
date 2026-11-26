@@ -7,8 +7,8 @@ export async function analysisWorkflow(id: string, token: string) {
   try {
     for (let attempt = 0; attempt < 120; attempt++) {
       const result = await executeStep(id, token);
-      if (result !== "busy") return;
-      await sleep("5s");
+      if (!["busy", "continue"].includes(result.kind)) return;
+      await sleep(result.delayMs);
     }
   } catch {
     await interruptStep(id, token);
