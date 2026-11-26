@@ -8,3 +8,4 @@ artifacts
 *.sqlite*
 *.tsbuildinfo
 .workflow-data
+src/app/.well-known/workflow

@@ -20,4 +20,5 @@ artifacts/
 .vercel
 .env*.local
 .workflow-data/
+src/app/.well-known/workflow/
 /.swc
